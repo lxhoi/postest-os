@@ -1,0 +1,8 @@
+# Local macOS build output
+*.app/
+
+# User supplied drafts are kept local, not committed as source code.
+Posting Drafts/
+
+# macOS metadata
+.DS_Store
