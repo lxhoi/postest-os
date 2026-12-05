@@ -162,9 +162,10 @@ struct SocialPostingReminderApp: App {
     var body: some Scene {
         WindowGroup("Postest") {
             ContentView(model: model)
-                .frame(minWidth: 560, minHeight: 500)
+                .frame(minWidth: 620, minHeight: 700)
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
         }
+        .defaultSize(width: 700, height: 720)
         .windowResizability(.contentSize)
     }
 }
