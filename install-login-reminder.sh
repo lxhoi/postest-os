@@ -16,10 +16,9 @@ cat > "$PLIST" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>com.local.postest</string>
-<key>ProgramArguments</key><array><string>$APP/Contents/MacOS/Postest</string></array>
+<key>ProgramArguments</key><array><string>/usr/bin/open</string><string>-a</string><string>$APP</string></array>
 <key>RunAtLoad</key><true/>
 </dict></plist>
 PLIST
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-open "$APP"
 echo "Login reminder installed: $PLIST"
