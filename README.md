@@ -22,7 +22,7 @@ Run `./install-login-reminder.sh` once. The app will be launched at each macOS l
 
 ## Sync with Codex on another Mac
 
-Clone this GitHub repository on the other Mac and build/run Postest from inside the cloned project folder. The app reads and writes `progress.json` beside the project, and Git tracks that file. After changing goals or counts, ask Codex in this project to commit and push the updated `progress.json`. On the other Mac, ask Codex to pull the latest changes before opening Postest. Sync from one Mac at a time to avoid Git conflicts. The app bundle should remain inside its project folder so both copies use the repository’s `progress.json`.
+Clone this GitHub repository on the other Mac and build/run Postest from inside the cloned project folder. The app reads and writes `progress.json` beside the project, and Git tracks that file. Each time Postest opens, it waits for `git pull --ff-only` to finish, then loads the latest progress. After changing goals or counts, ask Codex in that project to commit and push `progress.json`; the other Mac will receive it the next time Postest opens. Sync from one Mac at a time to avoid Git conflicts. The app bundle should remain inside its project folder so both copies use the repository’s `progress.json`. Git authentication must already work on each Mac. If pull fails, Postest keeps using its local progress.
 
 To remove the login launch, run:
 

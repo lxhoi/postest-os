@@ -52,8 +52,12 @@ private final class ReminderModel: ObservableObject {
         try? manager.createDirectory(at: localFolder, withIntermediateDirectories: true)
         let localFile = localFolder.appendingPathComponent("progress.json")
         localFileURL = localFile
-        fileURL = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("progress.json")
-        syncDescription = "Tiến trình nằm trong repo · dùng Codex để đồng bộ máy khác"
+        let projectFolder = Bundle.main.bundleURL.deletingLastPathComponent()
+        fileURL = projectFolder.appendingPathComponent("progress.json")
+        let didPull = Self.pullLatestProgress(in: projectFolder)
+        syncDescription = didPull
+            ? "Đã kiểm tra dữ liệu mới từ GitHub khi mở app"
+            : "Không tải được GitHub · đang dùng tiến trình trên máy này"
         state = Self.readState(from: fileURL) ?? Self.readState(from: localFile) ?? .initial
         state.rollWeekIfNeeded()
         syncInputs()
@@ -76,6 +80,29 @@ private final class ReminderModel: ObservableObject {
     private static func readState(from url: URL) -> ReminderState? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(ReminderState.self, from: data)
+    }
+    private static func pullLatestProgress(in projectFolder: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: projectFolder.appendingPathComponent(".git").path) else {
+            return false
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["pull", "--ff-only"]
+        process.currentDirectoryURL = projectFolder
+        var environment = ProcessInfo.processInfo.environment
+        environment["GIT_TERMINAL_PROMPT"] = "0"
+        process.environment = environment
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        do {
+            try process.run()
+            _ = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        } catch {
+            return false
+        }
     }
     private func save() {
         guard let data = try? JSONEncoder().encode(state) else { return }
