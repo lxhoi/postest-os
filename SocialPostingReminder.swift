@@ -41,12 +41,9 @@ private struct ReminderState: Codable {
 private final class ReminderModel: ObservableObject {
     @Published private(set) var state: ReminderState
     @Published private(set) var syncDescription: String
-    @Published private(set) var isSyncing = false
     @Published var goalInputs: [String: String] = [:]
     private var fileURL: URL
     private let localFileURL: URL
-    private let bookmarkURL: URL
-    private var securityScopedFolder: URL?
 
     init() {
         let manager = FileManager.default
@@ -55,18 +52,8 @@ private final class ReminderModel: ObservableObject {
         try? manager.createDirectory(at: localFolder, withIntermediateDirectories: true)
         let localFile = localFolder.appendingPathComponent("progress.json")
         localFileURL = localFile
-        bookmarkURL = localFolder.appendingPathComponent("sync-folder.bookmark")
-        if let bookmark = try? Data(contentsOf: bookmarkURL),
-           let folder = Self.resolveBookmark(bookmark) {
-            _ = folder.startAccessingSecurityScopedResource()
-            securityScopedFolder = folder
-            fileURL = folder.appendingPathComponent("progress.json")
-            isSyncing = true
-            syncDescription = "Đồng bộ qua thư mục cloud · chọn cùng thư mục trên các máy"
-        } else {
-            fileURL = localFile
-            syncDescription = "Chọn thư mục Dropbox, Google Drive hoặc OneDrive để đồng bộ"
-        }
+        fileURL = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("progress.json")
+        syncDescription = "Tiến trình nằm trong repo · dùng Codex để đồng bộ máy khác"
         state = Self.readState(from: fileURL) ?? Self.readState(from: localFile) ?? .initial
         state.rollWeekIfNeeded()
         syncInputs()
@@ -83,42 +70,6 @@ private final class ReminderModel: ObservableObject {
         save()
         syncInputs()
     }
-    func chooseSyncFolder() {
-        let panel = NSOpenPanel()
-        panel.title = "Chọn thư mục cloud dùng chung"
-        panel.message = "Chọn thư mục trong Dropbox, Google Drive hoặc OneDrive. Trên Mac còn lại, cài cùng dịch vụ và chọn đúng thư mục này."
-        panel.prompt = "Dùng để đồng bộ"
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
-
-        do {
-            let bookmark: Data
-            do {
-                bookmark = try folder.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
-            } catch {
-                bookmark = try folder.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
-            }
-            try bookmark.write(to: bookmarkURL, options: .atomic)
-            _ = folder.startAccessingSecurityScopedResource()
-            securityScopedFolder = folder
-            fileURL = folder.appendingPathComponent("progress.json")
-            if let sharedState = Self.readState(from: fileURL) {
-                state = sharedState
-                state.rollWeekIfNeeded()
-                syncInputs()
-            }
-            isSyncing = true
-            syncDescription = "Đồng bộ qua thư mục cloud · chọn cùng thư mục trên các máy"
-            save()
-        } catch {
-            isSyncing = false
-            syncDescription = "Chưa lưu được quyền thư mục · tiến độ vẫn lưu trên máy này"
-        }
-    }
     private func syncInputs() {
         goalInputs = Dictionary(uniqueKeysWithValues: Network.allCases.map { ($0.rawValue, String(state.target(for: $0))) })
     }
@@ -132,17 +83,9 @@ private final class ReminderModel: ObservableObject {
             try data.write(to: fileURL, options: .atomic)
         } catch {
             fileURL = localFileURL
-            isSyncing = false
-            syncDescription = "Không truy cập được thư mục cloud · chỉ lưu trên máy này"
+            syncDescription = "Không ghi được vào repo · đang lưu cục bộ trên máy này"
             try? data.write(to: fileURL, options: .atomic)
         }
-    }
-    private static func resolveBookmark(_ data: Data) -> URL? {
-        var stale = false
-        if let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale) {
-            return url
-        }
-        return try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
     }
 }
 
@@ -205,11 +148,6 @@ private struct ContentView: View {
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 Text(model.syncDescription).font(.caption).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                Button(model.isSyncing ? "Đổi thư mục" : "Kết nối cloud") {
-                    model.chooseSyncFolder()
-                }
-                .buttonStyle(.borderless)
             }
         }
         .padding(24)

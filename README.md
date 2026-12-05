@@ -14,15 +14,15 @@ Click **Soạn bài**, add or drag in multiple images and videos, enter a captio
 - Instagram: 3 posts/week
 - Threads: 7 posts/week
 
-Use **Đã đăng** to count a post and **Hoàn tác** to correct a tap. Use the slider button to change weekly goals. Progress resets automatically when the ISO week changes (Monday, local time). To sync, install a desktop sync client such as Dropbox, Google Drive, or OneDrive, then choose a folder inside its synced area from the popup. The app stores that folder permission locally on each Mac; choose the same shared folder on every Mac. Only the posting goals and weekly counts sync this way. Draft media remains in the local `Posting Drafts` folder.
+Use **Đã đăng** to count a post and **Hoàn tác** to correct a tap. Use the slider button to change weekly goals. Progress resets automatically when the ISO week changes (Monday, local time). Weekly goals and counts are stored in the project’s `progress.json`, so Codex can sync them with this GitHub repository. Draft media remains in the local `Posting Drafts` folder.
 
 ## Install
 
 Run `./install-login-reminder.sh` once. The app will be launched at each macOS login and opens its reminder window. The `Postest.app` bundle stays in this project folder, so keep the folder in place.
 
-## Use on another Mac
+## Sync with Codex on another Mac
 
-Install the same cloud sync client and sign in to the same Dropbox, Google, or Microsoft account on each Mac. On each Mac, install the app and run `./install-login-reminder.sh` once. In the popup, choose the same shared folder inside that service's synced folder. Allow the sync client to finish uploading before opening Postest on the other Mac; avoid changing counts on both Macs at once. You can back up or restore progress by copying the small `progress.json` file in the shared folder.
+Clone this GitHub repository on the other Mac and build/run Postest from inside the cloned project folder. The app reads and writes `progress.json` beside the project, and Git tracks that file. After changing goals or counts, ask Codex in this project to commit and push the updated `progress.json`. On the other Mac, ask Codex to pull the latest changes before opening Postest. Sync from one Mac at a time to avoid Git conflicts. The app bundle should remain inside its project folder so both copies use the repository’s `progress.json`.
 
 To remove the login launch, run:
 
