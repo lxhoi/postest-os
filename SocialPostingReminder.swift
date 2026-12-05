@@ -62,10 +62,10 @@ private final class ReminderModel: ObservableObject {
             securityScopedFolder = folder
             fileURL = folder.appendingPathComponent("progress.json")
             isSyncing = true
-            syncDescription = "Đồng bộ qua iCloud Drive · dùng cùng Apple Account trên các máy"
+            syncDescription = "Đồng bộ qua thư mục cloud · chọn cùng thư mục trên các máy"
         } else {
             fileURL = localFile
-            syncDescription = "Chọn thư mục iCloud Drive để đồng bộ với máy khác"
+            syncDescription = "Chọn thư mục Dropbox, Google Drive hoặc OneDrive để đồng bộ"
         }
         state = Self.readState(from: fileURL) ?? Self.readState(from: localFile) ?? .initial
         state.rollWeekIfNeeded()
@@ -85,15 +85,14 @@ private final class ReminderModel: ObservableObject {
     }
     func chooseSyncFolder() {
         let panel = NSOpenPanel()
-        panel.title = "Chọn thư mục iCloud Drive dùng chung"
-        panel.message = "Chọn thư mục Social Posting Reminder trong iCloud Drive. Trên Mac còn lại, chọn đúng thư mục này."
-        panel.prompt = "Dùng thư mục này"
+        panel.title = "Chọn thư mục cloud dùng chung"
+        panel.message = "Chọn thư mục trong Dropbox, Google Drive hoặc OneDrive. Trên Mac còn lại, cài cùng dịch vụ và chọn đúng thư mục này."
+        panel.prompt = "Dùng để đồng bộ"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
         guard panel.runModal() == .OK, let folder = panel.url else { return }
 
         do {
@@ -113,7 +112,7 @@ private final class ReminderModel: ObservableObject {
                 syncInputs()
             }
             isSyncing = true
-            syncDescription = "Đồng bộ qua iCloud Drive · dùng cùng Apple Account trên các máy"
+            syncDescription = "Đồng bộ qua thư mục cloud · chọn cùng thư mục trên các máy"
             save()
         } catch {
             isSyncing = false
@@ -134,7 +133,7 @@ private final class ReminderModel: ObservableObject {
         } catch {
             fileURL = localFileURL
             isSyncing = false
-            syncDescription = "Không truy cập được thư mục iCloud · chỉ lưu trên máy này"
+            syncDescription = "Không truy cập được thư mục cloud · chỉ lưu trên máy này"
             try? data.write(to: fileURL, options: .atomic)
         }
     }
@@ -207,7 +206,7 @@ private struct ContentView: View {
             HStack(spacing: 10) {
                 Text(model.syncDescription).font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                Button(model.isSyncing ? "Đổi thư mục" : "Kết nối iCloud") {
+                Button(model.isSyncing ? "Đổi thư mục" : "Kết nối cloud") {
                     model.chooseSyncFolder()
                 }
                 .buttonStyle(.borderless)

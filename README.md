@@ -14,7 +14,7 @@ Click **Soạn bài**, add or drag in multiple images and videos, enter a captio
 - Instagram: 3 posts/week
 - Threads: 7 posts/week
 
-Use **Đã đăng** to count a post and **Hoàn tác** to correct a tap. Use the slider button to change weekly goals. Progress resets automatically when the ISO week changes (Monday, local time). To sync, choose a folder in iCloud Drive from the popup; macOS grants access through its folder picker. The app stores that folder permission locally on each Mac.
+Use **Đã đăng** to count a post and **Hoàn tác** to correct a tap. Use the slider button to change weekly goals. Progress resets automatically when the ISO week changes (Monday, local time). To sync, install a desktop sync client such as Dropbox, Google Drive, or OneDrive, then choose a folder inside its synced area from the popup. The app stores that folder permission locally on each Mac; choose the same shared folder on every Mac. Only the posting goals and weekly counts sync this way. Draft media remains in the local `Posting Drafts` folder.
 
 ## Install
 
@@ -22,7 +22,7 @@ Run `./install-login-reminder.sh` once. The app will be launched at each macOS l
 
 ## Use on another Mac
 
-Make sure both Macs use the same Apple Account and have iCloud Drive enabled. On each Mac, install the app and run `./install-login-reminder.sh` once. In the popup, choose the same folder in iCloud Drive on both devices. Allow iCloud a moment to sync after changing progress on one Mac before editing it on the other.
+Install the same cloud sync client and sign in to the same Dropbox, Google, or Microsoft account on each Mac. On each Mac, install the app and run `./install-login-reminder.sh` once. In the popup, choose the same shared folder inside that service's synced folder. Allow the sync client to finish uploading before opening Postest on the other Mac; avoid changing counts on both Macs at once. You can back up or restore progress by copying the small `progress.json` file in the shared folder.
 
 To remove the login launch, run:
 
