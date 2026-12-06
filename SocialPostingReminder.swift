@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -554,11 +555,12 @@ private struct PlatformIcon: View {
 private struct PreparedPostsView: View {
     @ObservedObject var store: PreparedPostStore
     @Environment(\.dismiss) private var dismiss
+    @State private var previewPost: PreparedPost?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Bài đã soạn sẵn").font(.title2.bold())
-            Text("Chọn bài để mở luồng đăng bằng Codex hoặc Antigravity. Bạn vẫn xác nhận lần cuối trong chat trước khi đăng.")
+            Text("Nhấn vào nội dung bài để xem caption và media. Chọn Đăng bài để mở luồng bằng Codex hoặc Antigravity; bạn vẫn xác nhận lần cuối trong chat trước khi đăng.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -596,21 +598,31 @@ private struct PreparedPostsView: View {
         }
         .padding(24)
         .frame(width: 600, height: 560)
+        .sheet(item: $previewPost) { post in
+            PreparedPostPreviewView(post: post, store: store) {
+                dismiss()
+            }
+        }
     }
 
     private func preparedPostCard(_ post: PreparedPost) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 7) {
-                Text(post.preview)
-                    .font(.headline)
-                    .lineLimit(2)
-                Text(post.networks.joined(separator: " · "))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Text("\(post.mediaPaths.count) file · \(post.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+            Button { previewPost = post } label: {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(post.preview)
+                        .font(.headline)
+                        .lineLimit(2)
+                    Text(post.networks.joined(separator: " · "))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Text("\(post.mediaPaths.count) file · \(post.createdAt.formatted(date: .abbreviated, time: .shortened)) · Xem trước")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             Spacer(minLength: 6)
             Menu {
                 ForEach(AuditProvider.allCases) { provider in
@@ -627,6 +639,134 @@ private struct PreparedPostsView: View {
         }
         .padding(14)
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct PreparedPostPreviewView: View {
+    let post: PreparedPost
+    @ObservedObject var store: PreparedPostStore
+    let onPostStarted: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    private let mediaColumns = [GridItem(.flexible()), GridItem(.flexible())]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Xem trước bài đăng").font(.title2.bold())
+            Text(post.networks.joined(separator: " · "))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Caption")
+                        .font(.headline)
+                    Text(post.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                        .padding(12)
+                        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+
+                    Text("Hình và video · \(post.mediaPaths.count)")
+                        .font(.headline)
+                    LazyVGrid(columns: mediaColumns, alignment: .leading, spacing: 10) {
+                        ForEach(Array(post.mediaPaths.enumerated()), id: \.offset) { _, path in
+                            PreparedMediaPreview(url: URL(fileURLWithPath: path))
+                        }
+                    }
+                }
+            }
+
+            if let errorMessage = store.errorMessage {
+                Text(errorMessage).font(.caption).foregroundStyle(.red)
+            }
+
+            HStack {
+                Button("Quay lại") { dismiss() }
+                Spacer()
+                Menu {
+                    ForEach(AuditProvider.allCases) { provider in
+                        Button("Đăng bằng \(provider.rawValue)") {
+                            if store.open(post, using: provider) {
+                                dismiss()
+                                onPostStarted()
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Đăng bài", systemImage: "paperplane.fill")
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(24)
+        .frame(width: 600, height: 620)
+    }
+}
+
+private struct PreparedMediaPreview: View {
+    let url: URL
+    @State private var videoThumbnail: NSImage?
+
+    private var isVideo: Bool {
+        let type = UTType(filenameExtension: url.pathExtension)
+        return type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if isVideo {
+                ZStack {
+                    if let videoThumbnail {
+                        Image(nsImage: videoThumbnail)
+                            .resizable()
+                            .scaledToFit()
+                    } else {
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.2))
+                        VStack(spacing: 6) {
+                            Image(systemName: "video.fill").font(.largeTitle)
+                            Text("Video").font(.caption)
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "play.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(.white, .black.opacity(0.55))
+                }
+                .frame(height: 150)
+            } else if let image = NSImage(contentsOf: url) {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 150)
+                    .background(Color(nsColor: .quaternaryLabelColor).opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 10))
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.2))
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .frame(height: 150)
+            }
+
+            Text(url.lastPathComponent)
+                .font(.caption2)
+                .lineLimit(1)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: url) {
+            guard isVideo else { return }
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            if let frame = try? await generator.image(at: .zero) {
+                videoThumbnail = NSImage(cgImage: frame.image, size: .zero)
+            }
+        }
     }
 }
 

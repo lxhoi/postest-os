@@ -6,7 +6,7 @@ The app icon is rasterized from `app icon.svg` during the build.
 
 ## Draft a post with Codex or Antigravity
 
-Click **Soạn bài**, add or drag in multiple images and videos, enter a caption, and select Facebook, Instagram, Threads, and/or TikTok. **Lưu để đăng sau** saves the caption, destinations, and media references locally in `Posting Drafts`; videos are designated for TikTok. Open **Bài đã soạn** to choose a saved post and start its posting flow with Codex or Antigravity. You can also open either agent directly from the composer. The agent receives a prefilled request, prepares the post in Chrome, then stops for your confirmation before publishing. Chrome/Browser access and signed-in social accounts must already be available to the selected agent.
+Click **Soạn bài**, add or drag in multiple images and videos, enter a caption, and select Facebook, Instagram, Threads, and/or TikTok. **Lưu để đăng sau** saves the caption, destinations, and media references locally in `Posting Drafts`; videos are designated for TikTok. Open **Bài đã soạn** and click a post to preview its full caption and media before choosing Codex or Antigravity to start the posting flow. You can also open either agent directly from the composer. The agent receives a prefilled request, prepares the post in Chrome, then stops for your confirmation before publishing. Chrome/Browser access and signed-in social accounts must already be available to the selected agent.
 
 ## Defaults
 
