@@ -4,9 +4,9 @@ A macOS popup with large shortcuts to your Facebook, Instagram, Threads, and Tik
 
 The app icon is rasterized from `app icon.svg` during the build.
 
-## Draft a post with Codex
+## Draft a post with Codex or Antigravity
 
-Click **Soạn bài**, add or drag in multiple images and videos, enter a caption, and select Facebook, Instagram, Threads, and/or TikTok. All chosen media are copied into `Posting Drafts` in this project so Codex can access them. Videos are designated for TikTok. **Mở chat Codex** opens a new Codex chat in this project with the request prefilled; press Send in Codex to start. Codex is asked to prepare each selected post in Chrome, then stop and wait for your confirmation before publishing. Chrome/Browser access and signed-in social accounts must already be available to Codex.
+Click **Soạn bài**, add or drag in multiple images and videos, enter a caption, and select Facebook, Instagram, Threads, and/or TikTok. All chosen media are copied into `Posting Drafts` in this project so the selected agent can access them. Videos are designated for TikTok. Choose **Codex** or **Antigravity** from **Mở chat bằng…** to open a new chat with the request prefilled; press Send in that agent to start. The agent is asked to prepare each selected post in Chrome, then stop and wait for your confirmation before publishing. Chrome/Browser access and signed-in social accounts must already be available to the selected agent.
 
 ## Defaults
 

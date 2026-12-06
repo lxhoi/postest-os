@@ -460,10 +460,15 @@ private struct PostComposerView: View {
             HStack {
                 Button("Hủy") { dismiss() }
                 Spacer()
-                Button("Mở chat Codex") { openCodex() }
+                Menu {
+                    ForEach(AuditProvider.allCases) { provider in
+                        Button(provider.rawValue) { openAgent(provider) }
+                    }
+                } label: {
+                    Label("Mở chat bằng…", systemImage: "sparkles")
+                }
                     .buttonStyle(.borderedProminent)
                     .disabled(mediaURLs.isEmpty || caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedNetworks.isEmpty)
-                    .keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
@@ -578,12 +583,13 @@ private struct PostComposerView: View {
         return type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true
     }
 
-    private func openCodex() {
+    private func openAgent(_ provider: AuditProvider) {
         guard !mediaURLs.isEmpty else { return }
         let networks = Network.allCases.filter { selectedNetworks.contains($0) }.map(\.rawValue).joined(separator: ", ")
         let mediaList = mediaURLs.map { "- \($0.path) (\(isVideo($0) ? "video" : "image"))" }.joined(separator: "\n")
         let prompt = """
-        Dùng Chrome thông qua quyền Browser/Chrome đã được kết nối trong Codex. Chuẩn bị bài với các tài nguyên sau trên những nền tảng đã chọn: \(networks).
+        Làm việc trong thư mục project hiện có tại: \(projectURL.path)
+        Dùng Chrome/Browser đã kết nối với \(provider.rawValue). Chuẩn bị bài với các tài nguyên sau trên những nền tảng đã chọn: \(networks).
 
         Media (đã được lưu trong thư mục Posting Drafts của project):
         \(mediaList)
@@ -596,14 +602,21 @@ private struct PostComposerView: View {
         Mở đúng tài khoản đang đăng nhập trên Chrome, chuẩn bị bài trên từng nền tảng với đúng media và caption, không tự sửa nội dung. Video chỉ dành cho TikTok; dùng ảnh cho Facebook, Instagram và Threads. Dừng trước thao tác cuối cùng để đăng. Trình bày bản xem trước và chờ tôi xác nhận rõ ràng trong chat trước khi bấm Đăng/Publish trên từng nền tảng. Nếu nền tảng không mở được hoặc không thể đính kèm media, dừng và báo lại; không đăng nội dung thay thế.
         """
         var components = URLComponents()
-        components.scheme = "codex"
-        components.host = "new"
-        components.queryItems = [
-            URLQueryItem(name: "path", value: projectURL.path),
-            URLQueryItem(name: "prompt", value: prompt)
-        ]
+        switch provider {
+        case .codex:
+            components.scheme = "codex"
+            components.host = "new"
+            components.queryItems = [
+                URLQueryItem(name: "path", value: projectURL.path),
+                URLQueryItem(name: "prompt", value: prompt)
+            ]
+        case .antigravity:
+            components.scheme = "antigravity"
+            components.host = "open"
+            components.queryItems = [URLQueryItem(name: "prompt", value: prompt)]
+        }
         guard let url = components.url, NSWorkspace.shared.open(url) else {
-            errorMessage = "Không mở được chat Codex. Hãy kiểm tra Codex đã cài và cập nhật chưa."
+            errorMessage = "Không mở được chat \(provider.rawValue). Hãy kiểm tra ứng dụng đã cài chưa."
             return
         }
         dismiss()
