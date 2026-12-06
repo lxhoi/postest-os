@@ -18,13 +18,18 @@ private enum Network: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    var profileSymbol: String {
+    var iconResourceName: String {
         switch self {
-        case .facebook: return "f"
-        case .instagram: return "camera.fill"
-        case .threads: return "at"
-        case .tiktok: return "music.note"
+        case .facebook: return "facebook"
+        case .instagram: return "instagram"
+        case .threads: return "threads"
+        case .tiktok: return "tiktok"
         }
+    }
+
+    var iconImage: NSImage? {
+        guard let url = Bundle.main.url(forResource: iconResourceName, withExtension: "png") else { return nil }
+        return NSImage(contentsOf: url)
     }
 
     var tint: Color {
@@ -83,10 +88,8 @@ private final class ReminderModel: ObservableObject {
         localFileURL = localFile
         let projectFolder = Bundle.main.bundleURL.deletingLastPathComponent()
         fileURL = projectFolder.appendingPathComponent("progress.json")
-        let didPull = Self.pullLatestProgress(in: projectFolder)
-        syncDescription = didPull
-            ? "Đã tải tiến trình từ GitHub khi mở app"
-            : "Không tải được GitHub · dùng dữ liệu trên máy này"
+        _ = Self.pullLatestProgress(in: projectFolder)
+        syncDescription = ""
         state = Self.readState(from: fileURL) ?? Self.readState(from: localFile) ?? .initial
         state.rollWeekIfNeeded()
         syncInputs()
@@ -222,10 +225,10 @@ struct SocialPostingReminderApp: App {
     var body: some Scene {
         WindowGroup("Postest") {
             ContentView(model: model)
-                .frame(minWidth: 680, minHeight: 820)
+                .frame(minWidth: 680, minHeight: 620)
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
         }
-        .defaultSize(width: 740, height: 850)
+        .defaultSize(width: 740, height: 680)
         .windowResizability(.contentSize)
     }
 }
@@ -234,12 +237,30 @@ private struct ContentView: View {
     @ObservedObject var model: ReminderModel
     @State private var showSettings = false
     @State private var showComposer = false
+    @State private var showAuditConfirmation = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
-                Text("Postest").font(.system(size: 26, weight: .bold))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Postest").font(.system(size: 26, weight: .bold))
+                    if !model.syncDescription.isEmpty {
+                        Text(model.syncDescription)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
                 Spacer()
+                Button {
+                    showAuditConfirmation = true
+                } label: {
+                    Label(model.isAuditing ? "Đang rà soát…" : "Cập nhật tiến trình",
+                          systemImage: model.isAuditing ? "hourglass" : "sparkles")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.isAuditing)
+                .help("Mở Codex để kiểm tra các bài đã đăng tuần này")
                 Button { showComposer = true } label: {
                     Label("Soạn bài", systemImage: "square.and.pencil")
                 }
@@ -251,35 +272,10 @@ private struct ContentView: View {
             }
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
                 ForEach(Network.allCases) { network in
-                    PlatformWidget(network: network)
+                    PlatformWidget(network: network,
+                                   target: model.state.target(for: network),
+                                   posted: model.state.count(for: network))
                 }
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Tiến độ đăng bài tuần này")
-                        .font(.title3.weight(.bold))
-                    Spacer()
-                    Button {
-                        model.auditPostsWithCodex(projectURL: Bundle.main.bundleURL.deletingLastPathComponent())
-                    } label: {
-                        Label(model.isAuditing ? "Đang đếm trong Codex…" : "Cập nhật",
-                              systemImage: model.isAuditing ? "hourglass" : "arrow.clockwise")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.isAuditing)
-                    .help("Mở Codex để kiểm tra các bài đã đăng tuần này")
-                }
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    ForEach(Network.allCases) { network in
-                        WeeklyProgressCard(network: network,
-                                           target: model.state.target(for: network),
-                                           posted: model.state.count(for: network))
-                    }
-                }
-                Text(model.syncDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
             }
             Spacer(minLength: 0)
         }
@@ -288,6 +284,14 @@ private struct ContentView: View {
         .sheet(isPresented: $showSettings) { settingsView }
         .sheet(isPresented: $showComposer) {
             PostComposerView(projectURL: Bundle.main.bundleURL.deletingLastPathComponent())
+        }
+        .alert("Rà soát bằng Codex?", isPresented: $showAuditConfirmation) {
+            Button("Hủy", role: .cancel) {}
+            Button("Tiếp tục với Codex") {
+                model.auditPostsWithCodex(projectURL: Bundle.main.bundleURL.deletingLastPathComponent())
+            }
+        } message: {
+            Text("Codex sẽ kiểm tra bài đăng tuần này trên các hồ sơ mạng xã hội. Việc rà soát sẽ tốn token. Sau khi chat mở, bạn nhấn Gửi để bắt đầu.")
         }
     }
 
@@ -315,69 +319,35 @@ private struct ContentView: View {
     }
 }
 
-private struct WeeklyProgressCard: View {
+private struct PlatformWidget: View {
     let network: Network
     let target: Int
     let posted: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 8) {
-                Group {
-                    if network == .facebook {
-                        Text(network.profileSymbol).font(.system(size: 16, weight: .bold, design: .rounded))
-                    } else {
-                        Image(systemName: network.profileSymbol).font(.system(size: 13, weight: .semibold))
-                    }
-                }
-                .foregroundStyle(network.tint)
-                Text(network.rawValue).font(.subheadline.weight(.semibold))
-                Spacer(minLength: 4)
-                Text(target == 0 ? "Chưa đặt mục tiêu" : "\(posted) / \(target)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(target == 0 ? .secondary : network.tint)
-            }
-            ProgressView(value: target == 0 ? 0 : min(Double(posted) / Double(target), 1))
-                .tint(network.tint)
-            if target > 0 {
-                Text("Đã đăng \(posted) · còn \(max(0, target - posted))")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(12)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
-    }
-}
-
-private struct PlatformWidget: View {
-    let network: Network
-
-    var body: some View {
         Button {
             NSWorkspace.shared.open(network.profileURL)
         } label: {
-            VStack(spacing: 18) {
+            VStack(spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(network.tint.opacity(0.14))
-                        .frame(width: 96, height: 96)
-                    Group {
-                        if network == .facebook {
-                            Text(network.profileSymbol)
-                                .font(.system(size: 68, weight: .bold, design: .rounded))
-                                .offset(y: 5)
-                        } else {
-                            Image(systemName: network.profileSymbol)
-                                .font(.system(size: 54, weight: .medium))
-                        }
-                    }
-                    .foregroundStyle(network.tint)
+                        .fill(network.tint.opacity(0.10))
+                        .frame(width: 100, height: 100)
+                    PlatformIcon(network: network, size: 88)
                 }
                 Text(network.rawValue)
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(.primary)
+                VStack(spacing: 5) {
+                    ProgressView(value: target == 0 ? 0 : min(Double(posted) / Double(target), 1))
+                        .tint(network.tint)
+                    Text(target == 0 ? "Chưa đặt mục tiêu tuần này" : "\(posted) / \(target) bài tuần này")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
             }
+            .padding(.horizontal, 22)
             .frame(maxWidth: .infinity, minHeight: 225)
             .background(network.tint.opacity(0.055), in: RoundedRectangle(cornerRadius: 22))
             .overlay {
@@ -388,6 +358,31 @@ private struct PlatformWidget: View {
         }
         .buttonStyle(.plain)
         .help("Mở trang cá nhân \(network.rawValue)")
+    }
+}
+
+private struct PlatformIcon: View {
+    let network: Network
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let image = network.iconImage {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                Image(systemName: "circle")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .foregroundStyle(network.tint)
+            }
+        }
+        .frame(width: size, height: size)
+        .background((network == .threads || network == .tiktok) ? Color.white : .clear,
+                    in: Circle())
+        .clipShape(Circle())
+        .accessibilityHidden(true)
     }
 }
 

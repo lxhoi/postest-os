@@ -9,6 +9,7 @@ fi
 mkdir -p "$CONTENTS/MacOS"
 RESOURCES="$CONTENTS/Resources"
 mkdir -p "$RESOURCES"
+cp "$ROOT/icon/facebook.png" "$ROOT/icon/instagram.png" "$ROOT/icon/threads.png" "$ROOT/icon/tiktok.png" "$RESOURCES/"
 swiftc -parse-as-library -O -framework SwiftUI -framework AppKit "$ROOT/SocialPostingReminder.swift" -o "$CONTENTS/MacOS/Postest"
 rm -f "$CONTENTS/MacOS/SocialPostingReminder"
 swift "$ROOT/generate-icon.swift" "$ROOT/app icon.svg" "$RESOURCES/AppIcon.png"
