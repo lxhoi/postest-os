@@ -14,7 +14,7 @@ Click **Soạn bài**, add or drag in multiple images and videos, enter a captio
 - Instagram: 3 posts/week
 - Threads: 7 posts/week
 
-The overview shows large platform tiles; select a tile to open that profile. Weekly goals and counts remain stored in the project’s `progress.json`, so Codex can sync them with this GitHub repository. The **Cập nhật** button pulls and reloads the latest progress. Facebook opens the profile for the signed-in account; Instagram, Threads, and TikTok open `hoiest.design`. Draft media remains in the local `Posting Drafts` folder.
+The overview shows large platform tiles; select a tile to open that profile. The section below shows weekly counts against the goals set with **Mục tiêu**. Select **Cập nhật** to open a Codex chat with a read-only audit request for the current week. Press **Gửi** in Codex to start; after Codex writes verified counts to `progress.json`, Postest reloads them automatically. The request excludes stories, comments, likes, and shares, and asks Codex not to guess dates it cannot verify. Facebook opens the profile for the signed-in account; Instagram, Threads, and TikTok open `hoiest.design`. Draft media remains in the local `Posting Drafts` folder.
 
 ## Install
 
@@ -31,4 +31,4 @@ launchctl bootout "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.local.postest.p
 rm "$HOME/Library/LaunchAgents/com.local.postest.plist"
 ```
 
-The app does not read the social platforms to count posts automatically.
+Post counts are checked only when you request a Codex audit; the app does not poll social platforms in the background.
