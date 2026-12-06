@@ -14,7 +14,7 @@ Click **Soạn bài**, add or drag in multiple images and videos, enter a captio
 - Instagram: 3 posts/week
 - Threads: 7 posts/week
 
-The overview shows large platform tiles; select a tile to open that profile. The section below shows weekly counts against the goals set with **Mục tiêu**. Select **Cập nhật** to open a Codex chat with a read-only audit request for the current week. Press **Gửi** in Codex to start; after Codex writes verified counts to `progress.json`, Postest reloads them automatically. The request excludes stories, comments, likes, and shares, and asks Codex not to guess dates it cannot verify. Facebook opens the profile for the signed-in account; Instagram, Threads, and TikTok open `hoiest.design`. Draft media remains in the local `Posting Drafts` folder.
+The overview shows each platform tile with its weekly count against the goal set with **Mục tiêu**; select a tile to open that profile. Select **Cập nhật tiến trình**, choose Codex or Antigravity, then confirm to open a read-only audit prompt for the current week. The audit starts only after you press **Gửi** in the selected agent. Postest reloads verified counts from `progress.json` automatically. The request excludes stories, comments, likes, and shares, and asks the agent not to guess dates it cannot verify. Facebook opens the profile for the signed-in account; Instagram, Threads, and TikTok open `hoiest.design`. Draft media remains in the local `Posting Drafts` folder.
 
 ## Install
 

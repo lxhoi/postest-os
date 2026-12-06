@@ -41,6 +41,14 @@ private enum Network: String, CaseIterable, Codable, Identifiable {
         }
     }
 }
+
+private enum AuditProvider: String, CaseIterable, Identifiable {
+    case codex = "Codex"
+    case antigravity = "Antigravity"
+
+    var id: String { rawValue }
+}
+
 private struct ReminderState: Codable {
     var weekKey: String
     var targets: [String: Int]
@@ -106,26 +114,33 @@ private final class ReminderModel: ObservableObject {
         save()
         syncInputs()
     }
-    func auditPostsWithCodex(projectURL: URL) {
+    func auditPosts(using provider: AuditProvider, projectURL: URL) {
         guard !isAuditing else { return }
         let previousData = (try? Data(contentsOf: fileURL)) ?? Data()
         let previousCheck = state.checkedAt
         let weekKey = ReminderState.currentWeekKey
-        let prompt = Self.weeklyAuditPrompt(weekKey: weekKey)
+        let prompt = Self.weeklyAuditPrompt(weekKey: weekKey, projectPath: projectURL.path)
         var components = URLComponents()
-        components.scheme = "codex"
-        components.host = "new"
-        components.queryItems = [
-            URLQueryItem(name: "path", value: projectURL.path),
-            URLQueryItem(name: "prompt", value: prompt)
-        ]
+        switch provider {
+        case .codex:
+            components.scheme = "codex"
+            components.host = "new"
+            components.queryItems = [
+                URLQueryItem(name: "path", value: projectURL.path),
+                URLQueryItem(name: "prompt", value: prompt)
+            ]
+        case .antigravity:
+            components.scheme = "antigravity"
+            components.host = "open"
+            components.queryItems = [URLQueryItem(name: "prompt", value: prompt)]
+        }
         guard let url = components.url, NSWorkspace.shared.open(url) else {
-            syncDescription = "Không mở được Codex · kiểm tra Codex đã cài chưa"
+            syncDescription = "Không mở được \(provider.rawValue) · kiểm tra ứng dụng đã cài chưa"
             return
         }
 
         isAuditing = true
-        syncDescription = "Chat Codex đã mở · nhấn Gửi để bắt đầu kiểm tra"
+        syncDescription = "Chat \(provider.rawValue) đã mở · nhấn Gửi để bắt đầu kiểm tra"
         let progressURL = fileURL
         Task.detached(priority: .userInitiated) {
             for _ in 0..<900 {
@@ -137,19 +152,20 @@ private final class ReminderModel: ObservableObject {
                     self.isAuditing = false
                     self.state = latestState
                     self.syncInputs()
-                    self.syncDescription = "Đã nạp kết quả đếm bài từ Codex"
+                    self.syncDescription = "Đã nạp kết quả đếm bài từ \(provider.rawValue)"
                 }
                 return
             }
             await MainActor.run {
                 self.isAuditing = false
-                self.syncDescription = "Chưa thấy kết quả · gửi yêu cầu trong chat Codex trước"
+                self.syncDescription = "Chưa thấy kết quả · kiểm tra chat \(provider.rawValue)"
             }
         }
     }
 
-    private static func weeklyAuditPrompt(weekKey: String) -> String {
+    private static func weeklyAuditPrompt(weekKey: String, projectPath: String) -> String {
         """
+        Work in the existing project folder at: \(projectPath)
         Count my original posts published during the current local ISO week, Monday 00:00 through now (week key: \(weekKey)), on these signed-in profiles using the connected Chrome/Browser tools:
         - Facebook: https://www.facebook.com/me
         - Instagram: https://www.instagram.com/hoiest.design/
@@ -238,6 +254,7 @@ private struct ContentView: View {
     @State private var showSettings = false
     @State private var showComposer = false
     @State private var showAuditConfirmation = false
+    @State private var selectedAuditProvider: AuditProvider = .codex
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -252,8 +269,13 @@ private struct ContentView: View {
                     }
                 }
                 Spacer()
-                Button {
-                    showAuditConfirmation = true
+                Menu {
+                    ForEach(AuditProvider.allCases) { provider in
+                        Button(provider.rawValue) {
+                            selectedAuditProvider = provider
+                            showAuditConfirmation = true
+                        }
+                    }
                 } label: {
                     Label(model.isAuditing ? "Đang rà soát…" : "Cập nhật tiến trình",
                           systemImage: model.isAuditing ? "hourglass" : "sparkles")
@@ -285,13 +307,14 @@ private struct ContentView: View {
         .sheet(isPresented: $showComposer) {
             PostComposerView(projectURL: Bundle.main.bundleURL.deletingLastPathComponent())
         }
-        .alert("Rà soát bằng Codex?", isPresented: $showAuditConfirmation) {
+        .alert("Rà soát bằng \(selectedAuditProvider.rawValue)?", isPresented: $showAuditConfirmation) {
             Button("Hủy", role: .cancel) {}
-            Button("Tiếp tục với Codex") {
-                model.auditPostsWithCodex(projectURL: Bundle.main.bundleURL.deletingLastPathComponent())
+            Button("Tiếp tục với \(selectedAuditProvider.rawValue)") {
+                model.auditPosts(using: selectedAuditProvider,
+                                 projectURL: Bundle.main.bundleURL.deletingLastPathComponent())
             }
         } message: {
-            Text("Codex sẽ kiểm tra bài đăng tuần này trên các hồ sơ mạng xã hội. Việc rà soát sẽ tốn token. Sau khi chat mở, bạn nhấn Gửi để bắt đầu.")
+            Text("\(selectedAuditProvider.rawValue) sẽ kiểm tra bài đăng tuần này trên các hồ sơ mạng xã hội. Việc rà soát sẽ tốn token. Sau khi chat mở, bạn nhấn Gửi để bắt đầu.")
         }
     }
 
