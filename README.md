@@ -1,6 +1,6 @@
 # Postest
 
-A small macOS popup that tracks weekly posting goals for Facebook, Instagram, and Threads.
+A macOS popup with large shortcuts to your Facebook, Instagram, Threads, and TikTok profiles.
 
 The app icon is rasterized from `app icon.svg` during the build.
 
@@ -14,7 +14,7 @@ Click **Soạn bài**, add or drag in multiple images and videos, enter a captio
 - Instagram: 3 posts/week
 - Threads: 7 posts/week
 
-Use **Đã đăng** to count a post and **Hoàn tác** to correct a tap. Use the slider button to change weekly goals. Progress resets automatically when the ISO week changes (Monday, local time). Weekly goals and counts are stored in the project’s `progress.json`, so Codex can sync them with this GitHub repository. The **Cập nhật** button pulls and reloads the latest progress. The profile icons open the Facebook profile for the signed-in account and the `hoiest.design` Instagram, Threads, and TikTok profiles. Draft media remains in the local `Posting Drafts` folder.
+The overview shows large platform tiles; select a tile to open that profile. Weekly goals and counts remain stored in the project’s `progress.json`, so Codex can sync them with this GitHub repository. The **Cập nhật** button pulls and reloads the latest progress. Facebook opens the profile for the signed-in account; Instagram, Threads, and TikTok open `hoiest.design`. Draft media remains in the local `Posting Drafts` folder.
 
 ## Install
 
@@ -31,4 +31,4 @@ launchctl bootout "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.local.postest.p
 rm "$HOME/Library/LaunchAgents/com.local.postest.plist"
 ```
 
-Weekly progress is updated manually with **Đã đăng**; the app does not read the social platforms to count posts automatically.
+The app does not read the social platforms to count posts automatically.

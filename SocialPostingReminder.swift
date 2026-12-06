@@ -36,7 +36,6 @@ private enum Network: String, CaseIterable, Codable, Identifiable {
         }
     }
 }
-
 private struct ReminderState: Codable {
     var weekKey: String
     var targets: [String: Int]
@@ -205,26 +204,15 @@ private struct ContentView: View {
             HStack(spacing: 12) {
                 Text("Postest").font(.system(size: 26, weight: .bold))
                 Spacer()
-                HStack(spacing: 6) {
-                    ForEach(Network.allCases) { network in
-                        Button {
-                            NSWorkspace.shared.open(network.profileURL)
-                        } label: {
-                            Group {
-                                if network == .facebook {
-                                    Text(network.profileSymbol).font(.system(size: 19, weight: .bold, design: .rounded))
-                                } else {
-                                    Image(systemName: network.profileSymbol).font(.system(size: 15, weight: .semibold))
-                                }
-                            }
-                            .foregroundStyle(network.tint)
-                            .frame(width: 32, height: 32)
-                            .background(network.tint.opacity(0.12), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Mở trang cá nhân (network.rawValue)")
-                    }
+                Button {
+                    model.updateLatestProgress()
+                } label: {
+                    Label(model.isUpdating ? "Đang cập nhật" : "Cập nhật",
+                          systemImage: model.isUpdating ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
                 }
+                .buttonStyle(.borderless)
+                .disabled(model.isUpdating)
+                .help(model.syncDescription)
                 Button { showComposer = true } label: {
                     Label("Soạn bài", systemImage: "square.and.pencil")
                 }
@@ -234,30 +222,12 @@ private struct ContentView: View {
                 }
                 .buttonStyle(.bordered).help("Cài mục tiêu tuần")
             }
-            VStack(spacing: 10) {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
                 ForEach(Network.allCases) { network in
-                    NetworkRow(network: network,
-                               target: model.state.target(for: network),
-                               posted: model.state.count(for: network),
-                               remaining: model.state.remaining(for: network),
-                               markPosted: { model.markPosted(network) },
-                               undo: { model.undo(network) })
+                    PlatformWidget(network: network)
                 }
             }
             Spacer(minLength: 0)
-            HStack(spacing: 10) {
-                Text(model.syncDescription).font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 0)
-                Button {
-                    model.updateLatestProgress()
-                } label: {
-                    Label(model.isUpdating ? "Đang cập nhật" : "Cập nhật",
-                          systemImage: model.isUpdating ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .disabled(model.isUpdating)
-            }
         }
         .padding(24)
         .padding(.bottom, 14)
@@ -288,6 +258,47 @@ private struct ContentView: View {
             }
         }
         .padding(24).frame(width: 340)
+    }
+}
+
+private struct PlatformWidget: View {
+    let network: Network
+
+    var body: some View {
+        Button {
+            NSWorkspace.shared.open(network.profileURL)
+        } label: {
+            VStack(spacing: 18) {
+                ZStack {
+                    Circle()
+                        .fill(network.tint.opacity(0.14))
+                        .frame(width: 96, height: 96)
+                    Group {
+                        if network == .facebook {
+                            Text(network.profileSymbol)
+                                .font(.system(size: 68, weight: .bold, design: .rounded))
+                                .offset(y: 5)
+                        } else {
+                            Image(systemName: network.profileSymbol)
+                                .font(.system(size: 54, weight: .medium))
+                        }
+                    }
+                    .foregroundStyle(network.tint)
+                }
+                Text(network.rawValue)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(.primary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 225)
+            .background(network.tint.opacity(0.055), in: RoundedRectangle(cornerRadius: 22))
+            .overlay {
+                RoundedRectangle(cornerRadius: 22)
+                    .strokeBorder(network.tint.opacity(0.16), lineWidth: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+        .help("Mở trang cá nhân \(network.rawValue)")
     }
 }
 
@@ -489,37 +500,5 @@ private struct PostComposerView: View {
             return
         }
         dismiss()
-    }
-}
-
-private struct NetworkRow: View {
-    let network: Network
-    let target: Int
-    let posted: Int
-    let remaining: Int
-    let markPosted: () -> Void
-    let undo: () -> Void
-
-    private var tint: Color { network.tint }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(network.rawValue).font(.headline)
-                Spacer()
-                Text(target == 0 ? "Chưa đặt mục tiêu" : "Còn \(remaining) / \(target) bài")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(remaining == 0 ? .green : tint)
-            }
-            ProgressView(value: target == 0 ? 0 : min(Double(posted) / Double(target), 1))
-                .tint(remaining == 0 ? .green : tint)
-            HStack {
-                Text("Đã đăng \(posted) bài").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button("Hoàn tác", action: undo).disabled(posted == 0).buttonStyle(.borderless)
-                Button("Đã đăng", action: markPosted).buttonStyle(.borderedProminent).tint(tint)
-            }
-        }
-        .padding(16).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
     }
 }
