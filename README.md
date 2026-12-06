@@ -14,7 +14,7 @@ Click **Soạn bài**, add or drag in multiple images and videos, enter a captio
 - Instagram: 3 posts/week
 - Threads: 7 posts/week
 
-Use **Đã đăng** to count a post and **Hoàn tác** to correct a tap. Use the slider button to change weekly goals. Progress resets automatically when the ISO week changes (Monday, local time). Weekly goals and counts are stored in the project’s `progress.json`, so Codex can sync them with this GitHub repository. Draft media remains in the local `Posting Drafts` folder.
+Use **Đã đăng** to count a post and **Hoàn tác** to correct a tap. Use the slider button to change weekly goals. Progress resets automatically when the ISO week changes (Monday, local time). Weekly goals and counts are stored in the project’s `progress.json`, so Codex can sync them with this GitHub repository. The **Cập nhật** button pulls and reloads the latest progress. The profile icons open the Facebook profile for the signed-in account and the `hoiest.design` Instagram, Threads, and TikTok profiles. Draft media remains in the local `Posting Drafts` folder.
 
 ## Install
 

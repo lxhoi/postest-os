@@ -8,6 +8,33 @@ private enum Network: String, CaseIterable, Codable, Identifiable {
     case threads = "Threads"
     case tiktok = "TikTok"
     var id: String { rawValue }
+
+    var profileURL: URL {
+        switch self {
+        case .facebook: return URL(string: "https://www.facebook.com/me")!
+        case .instagram: return URL(string: "https://www.instagram.com/hoiest.design/")!
+        case .threads: return URL(string: "https://www.threads.com/@hoiest.design")!
+        case .tiktok: return URL(string: "https://www.tiktok.com/@hoiest.design")!
+        }
+    }
+
+    var profileSymbol: String {
+        switch self {
+        case .facebook: return "f"
+        case .instagram: return "camera.fill"
+        case .threads: return "at"
+        case .tiktok: return "music.note"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .facebook: return Color(red: 0.22, green: 0.42, blue: 0.79)
+        case .instagram: return Color(red: 0.78, green: 0.27, blue: 0.48)
+        case .threads: return .primary
+        case .tiktok: return Color(red: 0.12, green: 0.72, blue: 0.76)
+        }
+    }
 }
 
 private struct ReminderState: Codable {
@@ -41,6 +68,7 @@ private struct ReminderState: Codable {
 private final class ReminderModel: ObservableObject {
     @Published private(set) var state: ReminderState
     @Published private(set) var syncDescription: String
+    @Published private(set) var isUpdating = false
     @Published var goalInputs: [String: String] = [:]
     private var fileURL: URL
     private let localFileURL: URL
@@ -74,14 +102,40 @@ private final class ReminderModel: ObservableObject {
         save()
         syncInputs()
     }
+    func updateLatestProgress() {
+        guard !isUpdating else { return }
+        isUpdating = true
+        let projectFolder = fileURL.deletingLastPathComponent()
+        let progressURL = fileURL
+        Task.detached(priority: .userInitiated) {
+            let didPull = Self.pullLatestProgress(in: projectFolder)
+            let latestState = Self.readState(from: progressURL)
+            await MainActor.run {
+                self.isUpdating = false
+                guard didPull else {
+                    self.syncDescription = "Không tải được GitHub · kiểm tra mạng hoặc thay đổi chưa đồng bộ"
+                    return
+                }
+                guard var latestState else {
+                    self.syncDescription = "Đã kết nối GitHub nhưng không tìm thấy progress.json"
+                    return
+                }
+                latestState.rollWeekIfNeeded()
+                self.state = latestState
+                self.syncInputs()
+                self.save()
+                self.syncDescription = "Đã cập nhật tiến trình mới nhất từ GitHub"
+            }
+        }
+    }
     private func syncInputs() {
         goalInputs = Dictionary(uniqueKeysWithValues: Network.allCases.map { ($0.rawValue, String(state.target(for: $0))) })
     }
-    private static func readState(from url: URL) -> ReminderState? {
+    nonisolated private static func readState(from url: URL) -> ReminderState? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(ReminderState.self, from: data)
     }
-    private static func pullLatestProgress(in projectFolder: URL) -> Bool {
+    nonisolated private static func pullLatestProgress(in projectFolder: URL) -> Bool {
         guard FileManager.default.fileExists(atPath: projectFolder.appendingPathComponent(".git").path) else {
             return false
         }
@@ -105,7 +159,9 @@ private final class ReminderModel: ObservableObject {
         }
     }
     private func save() {
-        guard let data = try? JSONEncoder().encode(state) else { return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(state) else { return }
         do {
             try data.write(to: fileURL, options: .atomic)
         } catch {
@@ -146,13 +202,29 @@ private struct ContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Nhắc đăng bài").font(.system(size: 26, weight: .bold))
-                    Text("Tiến độ tuần này · bắt đầu lại vào thứ Hai")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
+            HStack(spacing: 12) {
+                Text("Postest").font(.system(size: 26, weight: .bold))
                 Spacer()
+                HStack(spacing: 6) {
+                    ForEach(Network.allCases) { network in
+                        Button {
+                            NSWorkspace.shared.open(network.profileURL)
+                        } label: {
+                            Group {
+                                if network == .facebook {
+                                    Text(network.profileSymbol).font(.system(size: 19, weight: .bold, design: .rounded))
+                                } else {
+                                    Image(systemName: network.profileSymbol).font(.system(size: 15, weight: .semibold))
+                                }
+                            }
+                            .foregroundStyle(network.tint)
+                            .frame(width: 32, height: 32)
+                            .background(network.tint.opacity(0.12), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Mở trang cá nhân (network.rawValue)")
+                    }
+                }
                 Button { showComposer = true } label: {
                     Label("Soạn bài", systemImage: "square.and.pencil")
                 }
@@ -175,6 +247,16 @@ private struct ContentView: View {
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 Text(model.syncDescription).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                Button {
+                    model.updateLatestProgress()
+                } label: {
+                    Label(model.isUpdating ? "Đang cập nhật" : "Cập nhật",
+                          systemImage: model.isUpdating ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .disabled(model.isUpdating)
             }
         }
         .padding(24)
@@ -418,14 +500,7 @@ private struct NetworkRow: View {
     let markPosted: () -> Void
     let undo: () -> Void
 
-    private var tint: Color {
-        switch network {
-        case .facebook: return Color(red: 0.22, green: 0.42, blue: 0.79)
-        case .instagram: return Color(red: 0.78, green: 0.27, blue: 0.48)
-        case .threads: return .primary
-        case .tiktok: return Color(red: 0.12, green: 0.72, blue: 0.76)
-        }
-    }
+    private var tint: Color { network.tint }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
