@@ -37,12 +37,26 @@ let graphicsContext = NSGraphicsContext(bitmapImageRep: bitmap)!
 NSGraphicsContext.current = graphicsContext
 graphicsContext.imageInterpolation = .high
 let canvas = CGRect(x: 0, y: 0, width: pixelSize, height: pixelSize)
+let iconSize = 824
+let inset = (pixelSize - iconSize) / 2
+let iconRect = CGRect(x: inset, y: inset, width: iconSize, height: iconSize)
+let cornerRadius: CGFloat = 185
 graphicsContext.cgContext.clear(canvas)
-let iconMask = CGPath(roundedRect: canvas, cornerWidth: 220, cornerHeight: 220, transform: nil)
+let iconMask = CGPath(roundedRect: iconRect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
+graphicsContext.cgContext.saveGState()
+graphicsContext.cgContext.setShadow(
+    offset: CGSize(width: 0, height: -10),
+    blur: 18,
+    color: CGColor(red: 0, green: 0, blue: 0, alpha: 0.22)
+)
+graphicsContext.cgContext.setFillColor(CGColor(red: 0.953, green: 0.941, blue: 0.914, alpha: 1))
+graphicsContext.cgContext.addPath(iconMask)
+graphicsContext.cgContext.fillPath()
+graphicsContext.cgContext.restoreGState()
 graphicsContext.cgContext.addPath(iconMask)
 graphicsContext.cgContext.clip()
-sourceImage.draw(in: NSRect(x: 0, y: 0, width: pixelSize, height: pixelSize),
-                 from: .zero, operation: .copy, fraction: 1)
+sourceImage.draw(in: iconRect,
+                 from: .zero, operation: .sourceOver, fraction: 1)
 graphicsContext.flushGraphics()
 NSGraphicsContext.restoreGraphicsState()
 
