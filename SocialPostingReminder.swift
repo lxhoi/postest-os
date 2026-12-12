@@ -565,10 +565,10 @@ struct SocialPostingReminderApp: App {
     var body: some Scene {
         WindowGroup("Postest") {
             ContentView(model: model)
-                .frame(minWidth: 720, minHeight: 640)
+                .frame(minWidth: 720, minHeight: 660)
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
         }
-        .defaultSize(width: 760, height: 660)
+        .defaultSize(width: 760, height: 700)
         .windowResizability(.contentSize)
     }
 }
@@ -786,7 +786,7 @@ private struct ContentView: View {
     private var channelsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
-                Text("Kênh xuất bản")
+                Text("Kênh mạng xã hội")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
                 Spacer()
@@ -794,35 +794,65 @@ private struct ContentView: View {
             }
 
             ScrollView {
-                if displayMode == .list {
-                    VStack(spacing: 0) {
-                        ForEach(Array(Network.allCases.enumerated()), id: \.element.id) { index, network in
-                            PlatformListRow(
-                                network: network,
-                                target: model.state.target(for: network),
-                                posted: model.state.count(for: network),
-                                palette: palette
-                            )
-                            if index < Network.allCases.count - 1 {
-                                Divider()
-                                    .overlay(palette.hairline)
-                                    .padding(.leading, 56)
+                VStack(alignment: .leading, spacing: 16) {
+                    if displayMode == .list {
+                        VStack(spacing: 0) {
+                            ForEach(Array(Network.socialCases.enumerated()), id: \.element.id) { index, network in
+                                PlatformListRow(
+                                    network: network,
+                                    target: model.state.target(for: network),
+                                    posted: model.state.count(for: network),
+                                    palette: palette
+                                )
+                                if index < Network.socialCases.count - 1 {
+                                    Divider()
+                                        .overlay(palette.hairline)
+                                        .padding(.leading, 56)
+                                }
+                            }
+                        }
+                        .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: 1)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    } else {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                            ForEach(Network.socialCases) { network in
+                                PlatformGridCard(
+                                    network: network,
+                                    target: model.state.target(for: network),
+                                    posted: model.state.count(for: network),
+                                    palette: palette
+                                )
                             }
                         }
                     }
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(palette.hairline, lineWidth: 1)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
-                        ForEach(Network.allCases) { network in
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Website Portfolio")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+
+                        if displayMode == .list {
+                            PlatformListRow(
+                                network: .portfolio,
+                                target: model.state.target(for: .portfolio),
+                                posted: model.state.count(for: .portfolio),
+                                palette: palette
+                            )
+                            .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: 1)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        } else {
                             PlatformGridCard(
-                                network: network,
-                                target: model.state.target(for: network),
-                                posted: model.state.count(for: network),
+                                network: .portfolio,
+                                target: model.state.target(for: .portfolio),
+                                posted: model.state.count(for: .portfolio),
                                 palette: palette
                             )
                         }
@@ -839,41 +869,35 @@ private struct ContentView: View {
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(palette.textPrimary)
 
-            VStack(spacing: 12) {
-                ForEach(Network.allCases) { network in
-                    HStack(spacing: 12) {
-                        PlatformIcon(network: network, size: 24)
-                        Text(network.rawValue)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(palette.textPrimary)
-                        Spacer()
-                        TextField("0", text: Binding(
-                            get: { model.goalInputs[network.rawValue, default: "0"] },
-                            set: { model.goalInputs[network.rawValue] = $0.filter(\.isNumber) }
-                        ))
-                        .font(.system(size: 14, weight: .regular))
-                        .monospacedDigit()
-                        .frame(width: 68)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(palette.hairline, lineWidth: 1)
-                        }
-                        .textFieldStyle(.plain)
-                        .multilineTextAlignment(.trailing)
-                        Text("bài")
-                            .font(.system(size: 13, weight: .regular))
-                            .foregroundStyle(palette.textMuted)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Mạng xã hội")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                VStack(spacing: 12) {
+                    ForEach(Network.socialCases) { network in
+                        goalSettingRow(for: network)
                     }
                 }
-            }
-            .padding(16)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(palette.hairline, lineWidth: 1)
+                .padding(16)
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 1)
+                }
+
+                Text("Website Portfolio")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .padding(.top, 4)
+                VStack(spacing: 12) {
+                    goalSettingRow(for: .portfolio)
+                }
+                .padding(16)
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 1)
+                }
             }
 
             HStack(spacing: 8) {
@@ -897,6 +921,35 @@ private struct ContentView: View {
         .padding(24)
         .frame(width: 360)
         .background(palette.background)
+    }
+
+    private func goalSettingRow(for network: Network) -> some View {
+        HStack(spacing: 12) {
+            PlatformIcon(network: network, size: 24)
+            Text(network.rawValue)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
+            Spacer()
+            TextField("0", text: Binding(
+                get: { model.goalInputs[network.rawValue, default: "0"] },
+                set: { model.goalInputs[network.rawValue] = $0.filter(\.isNumber) }
+            ))
+            .font(.system(size: 14, weight: .regular))
+            .monospacedDigit()
+            .frame(width: 68)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: 1)
+            }
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(.trailing)
+            Text("bài")
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(palette.textMuted)
+        }
     }
 }
 
