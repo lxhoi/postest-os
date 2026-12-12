@@ -1331,62 +1331,73 @@ private struct ContentView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 12)
-            HStack(spacing: 8) {
-                AgentSplitButton(
-                    titleBuilder: { provider in
-                        model.isAuditing ? "Đang rà soát" : "Rà soát (\(provider.rawValue))"
-                    },
-                    systemImage: model.isAuditing ? "hourglass" : "arrow.triangle.2.circlepath",
-                    style: .secondary,
-                    palette: palette,
-                    isDisabled: model.isAuditing
-                ) { provider in
-                    preferredAgent = provider
-                    selectedAuditProvider = provider
-                    showAuditConfirmation = true
-                }
-                .help("Bấm để rà soát ngay với agent mặc định, hoặc bấm mũi tên để đổi giữa Codex và Antigravity")
-
-                Button { showPreparedPosts = true } label: {
-                    StudioButtonLabel(
-                        title: preparedPostStore.posts.isEmpty ? "Bài đã soạn" : "Bài đã soạn (\(preparedPostStore.posts.count))",
-                        systemImage: "tray",
-                        foreground: palette.textPrimary,
-                        background: palette.card,
-                        border: palette.hairline
-                    )
-                }
-                .buttonStyle(StudioPressButtonStyle())
-                .help("Chọn bài đã chuẩn bị để đăng")
-
-                Button { showSettings.toggle() } label: {
-                    StudioButtonLabel(
-                        title: "Mục tiêu",
-                        systemImage: "slider.horizontal.3",
-                        foreground: palette.textPrimary,
-                        background: palette.card,
-                        border: palette.hairline
-                    )
-                }
-                .buttonStyle(StudioPressButtonStyle())
-                .help("Cài mục tiêu tuần")
-
-                Button {
-                    composerRequest = ComposerRequest(editingPost: nil, initialMediaURLs: [])
-                } label: {
-                    StudioButtonLabel(
-                        title: "Soạn bài",
-                        systemImage: "square.and.pencil",
-                        foreground: palette.card,
-                        background: palette.textPrimary,
-                        border: nil
-                    )
-                }
-                .buttonStyle(StudioPressButtonStyle())
-                .keyboardShortcut("n", modifiers: [.command])
-                .help("Soạn bài mới (⌘N)")
+            ViewThatFits(in: .horizontal) {
+                headerActions(compact: false)
+                headerActions(compact: true)
             }
         }
+    }
+
+    private func headerActions(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            AgentSplitButton(
+                titleBuilder: { provider in
+                    model.isAuditing ? "Đang rà soát" : "Rà soát (\(provider.rawValue))"
+                },
+                systemImage: model.isAuditing ? "hourglass" : "arrow.triangle.2.circlepath",
+                style: .secondary,
+                palette: palette,
+                isDisabled: model.isAuditing
+            ) { provider in
+                preferredAgent = provider
+                selectedAuditProvider = provider
+                showAuditConfirmation = true
+            }
+            .help("Bấm để rà soát ngay với agent mặc định, hoặc bấm mũi tên để đổi giữa Codex và Antigravity")
+
+            Button { showPreparedPosts = true } label: {
+                StudioButtonLabel(
+                    title: preparedPostStore.posts.isEmpty ? "Bài đã soạn" : "Bài đã soạn (\(preparedPostStore.posts.count))",
+                    systemImage: "tray",
+                    foreground: palette.textPrimary,
+                    background: palette.card,
+                    border: palette.hairline,
+                    iconOnly: compact
+                )
+            }
+            .buttonStyle(StudioPressButtonStyle())
+            .help("Chọn bài đã chuẩn bị để đăng")
+
+            Button { showSettings.toggle() } label: {
+                StudioButtonLabel(
+                    title: "Mục tiêu",
+                    systemImage: "slider.horizontal.3",
+                    foreground: palette.textPrimary,
+                    background: palette.card,
+                    border: palette.hairline,
+                    iconOnly: compact
+                )
+            }
+            .buttonStyle(StudioPressButtonStyle())
+            .help("Cài mục tiêu tuần")
+
+            Button {
+                composerRequest = ComposerRequest(editingPost: nil, initialMediaURLs: [])
+            } label: {
+                StudioButtonLabel(
+                    title: "Soạn bài",
+                    systemImage: "square.and.pencil",
+                    foreground: palette.card,
+                    background: palette.textPrimary,
+                    border: nil,
+                    iconOnly: compact
+                )
+            }
+            .buttonStyle(StudioPressButtonStyle())
+            .keyboardShortcut("n", modifiers: [.command])
+            .help("Soạn bài mới (⌘N)")
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var weeklySummaryCard: some View {
@@ -1719,21 +1730,21 @@ private struct StudioButtonLabel: View {
     let foreground: Color
     let background: Color
     let border: Color?
-    var showsMenuChevron: Bool = false
+    var iconOnly: Bool = false
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
                 .font(.system(size: 13, weight: .medium))
                 .frame(width: 16, height: 16)
-            Text(title)
-                .font(.system(size: 13, weight: .medium))
-            if showsMenuChevron {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .medium))
-                    .opacity(0.7)
+            if !iconOnly {
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
         .foregroundStyle(foreground)
         .padding(.horizontal, 12)
         .frame(height: 32)
