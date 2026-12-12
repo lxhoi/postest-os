@@ -203,11 +203,20 @@ private enum PostAgentLauncher {
         let socialNetworks = networks.filter { $0 != .portfolio }
         let includesPortfolio = networks.contains(.portfolio)
         let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
-        let mediaList = mediaURLs.map { url in
-            let type = UTType(filenameExtension: url.pathExtension)
-            let kind = type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true ? "video" : "image"
-            return "- \(url.path) (\(kind))"
-        }.joined(separator: "\n")
+        let mediaSection: String
+        if mediaURLs.isEmpty {
+            mediaSection = "Chưa có file đính kèm trong Posting Drafts (hãy hỏi tôi đường dẫn thư mục/ảnh dự án hoặc dùng tài liệu tôi cung cấp trong chat)."
+        } else {
+            let mediaList = mediaURLs.map { url in
+                let type = UTType(filenameExtension: url.pathExtension)
+                let kind = type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true ? "video" : "image"
+                return "- \(url.path) (\(kind))"
+            }.joined(separator: "\n")
+            mediaSection = """
+            Media đã lưu trong thư mục Posting Drafts của project:
+            \(mediaList)
+            """
+        }
 
         var instructions: [String] = []
         if !socialNetworks.isEmpty {
@@ -218,9 +227,17 @@ private enum PostAgentLauncher {
             """)
         }
         if includesPortfolio {
-            let contentGuidance = trimmedCaption.isEmpty
-                ? "Không có caption đính kèm: hãy xem trực tiếp toàn bộ hình ảnh dự án, đọc các dự án mẫu trong src/data/projects.ts để bắt đúng giọng văn và cấu trúc studio, rồi tự viết đầy đủ nội dung song ngữ Việt - Anh."
-                : "Hãy dùng nội dung/ghi chú trong thẻ caption làm định hướng nội dung kết hợp phân tích trực tiếp hình ảnh dự án để viết nội dung song ngữ Việt - Anh hoàn chỉnh."
+            let contentGuidance: String
+            switch (mediaURLs.isEmpty, trimmedCaption.isEmpty) {
+            case (true, true):
+                contentGuidance = "Chưa có caption hay ảnh đính kèm: hãy hỏi tôi đường dẫn thư mục/ảnh dự án (hoặc nhận ảnh tôi gửi tiếp trong chat), đọc các dự án mẫu trong src/data/projects.ts để bắt đúng giọng văn và cấu trúc studio, rồi tự viết đầy đủ nội dung song ngữ Việt - Anh."
+            case (true, false):
+                contentGuidance = "Chưa có ảnh trong Posting Drafts: hãy hỏi tôi đường dẫn thư mục/ảnh dự án, kết hợp nội dung/ghi chú trong thẻ caption để viết nội dung song ngữ Việt - Anh hoàn chỉnh."
+            case (false, true):
+                contentGuidance = "Không có caption đính kèm: hãy xem trực tiếp toàn bộ hình ảnh dự án, đọc các dự án mẫu trong src/data/projects.ts để bắt đúng giọng văn và cấu trúc studio, rồi tự viết đầy đủ nội dung song ngữ Việt - Anh."
+            case (false, false):
+                contentGuidance = "Hãy dùng nội dung/ghi chú trong thẻ caption làm định hướng nội dung kết hợp phân tích trực tiếp hình ảnh dự án để viết nội dung song ngữ Việt - Anh hoàn chỉnh."
+            }
             instructions.append("""
             Với Website Portfolio (repo https://github.com/lxhoi/hoiest · web https://hoiest.vercel.app):
             Tìm bản clone local của repo lxhoi/hoiest trên máy (hoặc clone tạm từ https://github.com/lxhoi/hoiest.git nếu chưa có).
@@ -243,8 +260,7 @@ private enum PostAgentLauncher {
         Làm việc trong thư mục project hiện có tại: \(projectURL.path)
         Chuẩn bị đăng nội dung sau lên những kênh đã chọn: \(selectedNetworks).
 
-        Media đã lưu trong thư mục Posting Drafts của project:
-        \(mediaList)
+        \(mediaSection)
 
         \(captionSection)
 
@@ -603,10 +619,12 @@ private struct ContentView: View {
                         systemImage: model.isAuditing ? "hourglass" : "arrow.triangle.2.circlepath",
                         foreground: palette.textPrimary,
                         background: palette.card,
-                        border: palette.hairline
+                        border: palette.hairline,
+                        showsMenuChevron: true
                     )
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(StudioPressButtonStyle())
                 .fixedSize()
                 .disabled(model.isAuditing)
                 .help("Kiểm tra bài đã đăng tuần này qua Codex hoặc Antigravity")
@@ -871,6 +889,7 @@ private struct StudioButtonLabel: View {
     let foreground: Color
     let background: Color
     let border: Color?
+    var showsMenuChevron: Bool = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -879,6 +898,11 @@ private struct StudioButtonLabel: View {
                 .frame(width: 16, height: 16)
             Text(title)
                 .font(.system(size: 13, weight: .medium))
+            if showsMenuChevron {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .medium))
+                    .opacity(0.7)
+            }
         }
         .foregroundStyle(foreground)
         .padding(.horizontal, 12)
@@ -890,6 +914,7 @@ private struct StudioButtonLabel: View {
                     .strokeBorder(border, lineWidth: 1)
             }
         }
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
@@ -1199,10 +1224,12 @@ private struct PreparedPostsView: View {
                     systemImage: "paperplane",
                     foreground: palette.card,
                     background: palette.textPrimary,
-                    border: nil
+                    border: nil,
+                    showsMenuChevron: true
                 )
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(StudioPressButtonStyle())
             .fixedSize()
         }
         .padding(16)
@@ -1304,10 +1331,12 @@ private struct PreparedPostPreviewView: View {
                         systemImage: "paperplane",
                         foreground: palette.card,
                         background: palette.textPrimary,
-                        border: nil
+                        border: nil,
+                        showsMenuChevron: true
                     )
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(StudioPressButtonStyle())
                 .fixedSize()
             }
         }
@@ -1484,7 +1513,7 @@ private struct PostComposerView: View {
 
             Text(requiresCaption
                  ? "Ảnh dùng cho các nền tảng đã chọn; video dùng cho TikTok; Portfolio tự viết nội dung đăng web"
-                 : "Chỉ cần thêm ảnh dự án; AI sẽ tự phân tích ảnh và viết nội dung song ngữ đăng lên lxhoi/hoiest")
+                 : "Không cần caption; có thể thêm ảnh hoặc mở chat ngay để AI viết nội dung đăng lên lxhoi/hoiest")
                 .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(palette.textMuted)
 
@@ -1516,8 +1545,8 @@ private struct PostComposerView: View {
                     )
                 }
                 .buttonStyle(StudioPressButtonStyle())
-                .opacity(canPreparePost ? 1 : 0.45)
-                .disabled(!canPreparePost)
+                .opacity(canSaveDraft ? 1 : 0.45)
+                .disabled(!canSaveDraft)
 
                 Menu {
                     ForEach(AuditProvider.allCases) { provider in
@@ -1529,13 +1558,15 @@ private struct PostComposerView: View {
                         systemImage: "paperplane",
                         foreground: palette.card,
                         background: palette.textPrimary,
-                        border: nil
+                        border: nil,
+                        showsMenuChevron: true
                     )
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(StudioPressButtonStyle())
                 .fixedSize()
-                .opacity(canPreparePost ? 1 : 0.45)
-                .disabled(!canPreparePost)
+                .opacity(canOpenChat ? 1 : 0.45)
+                .disabled(!canOpenChat)
             }
         }
         .padding(24)
@@ -1550,8 +1581,24 @@ private struct PostComposerView: View {
         selectedNetworks.contains { $0 != .portfolio }
     }
 
-    private var canPreparePost: Bool {
-        !mediaURLs.isEmpty && !selectedNetworks.isEmpty && (!requiresCaption || !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    private var trimmedCaption: String {
+        caption.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var canSaveDraft: Bool {
+        guard !selectedNetworks.isEmpty else { return false }
+        if !requiresCaption {
+            return !mediaURLs.isEmpty || !trimmedCaption.isEmpty
+        }
+        return !mediaURLs.isEmpty && !trimmedCaption.isEmpty
+    }
+
+    private var canOpenChat: Bool {
+        guard !selectedNetworks.isEmpty else { return false }
+        if !requiresCaption {
+            return true
+        }
+        return !mediaURLs.isEmpty && !trimmedCaption.isEmpty
     }
 
     private var mediaDropArea: some View {
@@ -1681,7 +1728,7 @@ private struct PostComposerView: View {
     }
 
     private func openAgent(_ provider: AuditProvider) {
-        guard !mediaURLs.isEmpty else { return }
+        guard canOpenChat else { return }
         let networks = Network.allCases.filter { selectedNetworks.contains($0) }
         guard let url = PostAgentLauncher.url(provider: provider,
                                               projectURL: projectURL,
