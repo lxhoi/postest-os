@@ -1,12 +1,16 @@
 # Postest
 
-A macOS popup with large shortcuts to your Facebook, Instagram, Threads, TikTok, Behance, and Portfolio website profiles.
+A macOS dashboard for composing posts and tracking weekly activity on your Facebook, Instagram, Threads, TikTok, LinkedIn, Behance, and Portfolio website profiles.
 
 The app icon is rasterized from `app icon.svg` during the build.
 
 ## Draft a post with Codex or Antigravity
 
-Click **Soạn bài** (`⌘N`), press `⌘⇧V` to paste screenshots/media from your clipboard, drop images or videos onto the composer (or straight onto the Postest Dock icon), drag rows to reorder media thumbnails, use quick hashtag/CTA snippets, and select social destinations (Facebook, Instagram, Threads, TikTok, Behance) and/or toggle **Đăng dự án lên Portfolio** separately (with optional project title, category, recent website codebase folders, and GitHub repo URL). In-progress new posts auto-save locally until saved, launched, or cleared.
+Click a platform row or card to compose for that channel. Hover over the ↗ button to see the profile destination and click it to open the profile. The + and − buttons adjust weekly counts independently.
+
+The Behance composer includes a cover, title, up to 10 comma-separated tags, up to three categories, tools, visibility, content rating, description, license and comment settings. Choose **Save as Draft** to request a Behance draft or **Publish** to review before publishing. LinkedIn supports text posts, image carousels, and video for [lexuanhoibrands](https://www.linkedin.com/in/lexuanhoibrands/).
+
+Click **Soạn bài** (`⌘N`), press `⌘⇧V` to paste screenshots/media from your clipboard, drop images or videos onto the composer (or straight onto the Postest Dock icon), drag rows to reorder media thumbnails, use quick hashtag/CTA snippets, and select social destinations (Facebook, Instagram, Threads, TikTok, LinkedIn, Behance) and/or toggle **Đăng dự án lên Portfolio** separately (with optional project title, category, recent website codebase folders, and GitHub repo URL). The general composer auto-saves locally. In a single-channel composer, click **Lưu để đăng sau** to keep a draft.
 
 - **1-click default AI agent**: Postest remembers your preferred agent (**Codex** or **Antigravity**) in the split launch buttons across the dashboard, composer, and drafts library—click once to open directly, or use the chevron to switch.
 - **Lưu để đăng sau** saves drafts locally in `Posting Drafts` with status tracking (**Nháp**, **Đã gửi AI**, **Đã đăng**), thumbnail previews, editing (**Sửa**), duplicating (**Nhân bản**), and automatic cleanup of unused media on deletion.
