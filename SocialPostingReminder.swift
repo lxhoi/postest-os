@@ -254,7 +254,7 @@ private enum PostAgentLauncher {
             Hãy thêm một dự án mới từ các hình đã gửi. Đọc cấu trúc codebase và các dự án hiện có (ví dụ trong src/data/projects.ts và public/projects/) để nắm đúng chuẩn đặt thư mục ảnh, định dạng dữ liệu, giọng văn và bố cục thông tin.
             \(captionGuidance)
             Tạo thư mục ảnh cho dự án mới trong codebase (sắp xếp gọn gàng theo chuẩn các dự án khác), cập nhật danh sách dự án trong codebase với đầy đủ tên dự án và toàn bộ trường thông tin như những dự án khác (tiếng Việt và tiếng Anh nếu codebase đang dùng song ngữ).
-            Sau khi sửa ở codebase, trình bày bản xem trước nội dung đã viết cùng danh sách file/diff, rồi DỪNG và chờ tôi xác nhận rõ ràng trong chat trước khi commit và push.
+            Sau khi sửa và kiểm tra lỗi ở codebase, hãy tự động cập nhật nếu remote có commit mới (pull/rebase), stage toàn bộ thay đổi (git add -A), commit với message rõ ràng và push lên https://github.com/lxhoi/hoiest (origin main), rồi báo lại tóm tắt dự án đã thêm cùng danh sách file và commit hash.
             """)
         }
 
