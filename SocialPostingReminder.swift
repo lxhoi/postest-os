@@ -1212,8 +1212,6 @@ private struct PlatformIcon: View {
             }
         }
         .frame(width: size, height: size)
-        .background((network == .threads || network == .tiktok) ? Color.white : .clear,
-                    in: Circle())
         .clipShape(Circle())
         .accessibilityHidden(true)
     }
@@ -1608,23 +1606,9 @@ private struct PostComposerView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Hình và video")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                            Spacer()
-                            Button("Thêm file") { showingImporter = true }
-                                .buttonStyle(StudioPressButtonStyle())
-                                .padding(.horizontal, 12)
-                                .frame(height: 28)
-                                .background(palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(palette.hairline, lineWidth: 1)
-                                }
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(palette.textPrimary)
-                        }
+                        Text("Hình và video")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
                         mediaDropArea
                     }
 
@@ -1684,10 +1668,6 @@ private struct PostComposerView: View {
                     .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(palette.negative)
             }
-
-            Text(composerHintText)
-                .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(palette.textMuted)
 
             HStack(spacing: 8) {
                 Button("Hủy") { dismiss() }
@@ -1873,19 +1853,6 @@ private struct PostComposerView: View {
         }
     }
 
-    private var composerHintText: String {
-        switch (requiresCaption, isPortfolioSelected) {
-        case (true, true):
-            return "Mạng xã hội dùng đúng media và caption đã chọn; Portfolio tự thêm dự án mới vào codebase website."
-        case (true, false):
-            return "Ảnh dùng cho các nền tảng mạng xã hội đã chọn; video dùng cho TikTok."
-        case (false, true):
-            return "Chọn thư mục codebase website và hình ảnh dự án; khi mở chat, AI sẽ tự đặt tên và thêm thông tin vào codebase."
-        case (false, false):
-            return "Chọn ít nhất một kênh mạng xã hội hoặc Portfolio để tiếp tục."
-        }
-    }
-
     private var requiresCaption: Bool {
         selectedNetworks.contains { $0 != .portfolio }
     }
@@ -1932,25 +1899,29 @@ private struct PostComposerView: View {
     private var mediaDropArea: some View {
         VStack(alignment: .leading, spacing: 0) {
             if mediaURLs.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "arrow.down.doc")
-                        .font(.system(size: 20, weight: .regular))
-                        .foregroundStyle(palette.textSecondary)
-                    Text("Kéo thả hình và video vào đây")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
-                    Text("Lưu trong thư mục Posting Drafts")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(palette.textMuted)
+                Button { showingImporter = true } label: {
+                    VStack(spacing: 8) {
+                        Image(systemName: "arrow.down.doc")
+                            .font(.system(size: 20, weight: .regular))
+                            .foregroundStyle(palette.textSecondary)
+                        Text("Kéo thả hoặc nhấn để chọn hình và video")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                        Text("Lưu trong thư mục Posting Drafts")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(palette.textMuted)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 96)
+                    .background(isDropTargeted ? palette.raised : palette.card,
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(isDropTargeted ? palette.accent : palette.hairline,
+                                    style: StrokeStyle(lineWidth: 1, dash: [4]))
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .frame(maxWidth: .infinity, minHeight: 96)
-                .background(isDropTargeted ? palette.raised : palette.card,
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(isDropTargeted ? palette.accent : palette.hairline,
-                                style: StrokeStyle(lineWidth: 1, dash: [4]))
-                }
+                .buttonStyle(StudioPressButtonStyle())
                 .onDrop(of: [UTType.fileURL.identifier], isTargeted: $isDropTargeted, perform: acceptDrop)
             } else {
                 ScrollView {
@@ -1980,10 +1951,28 @@ private struct PostComposerView: View {
                             .padding(.horizontal, 12)
                             .frame(height: 32)
                         }
+
+                        Button { showingImporter = true } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 11, weight: .medium))
+                                Text("Nhấn hoặc kéo thả để thêm file")
+                                    .font(.system(size: 12, weight: .regular))
+                            }
+                            .foregroundStyle(palette.textMuted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                     .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { showingImporter = true }
                 }
-                .frame(maxWidth: .infinity, minHeight: 96, maxHeight: 120)
+                .frame(maxWidth: .infinity, minHeight: 96, maxHeight: 128)
                 .background(isDropTargeted ? palette.raised : palette.card,
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
