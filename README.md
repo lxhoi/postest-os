@@ -1,12 +1,12 @@
 # Postest
 
-A macOS popup with large shortcuts to your Facebook, Instagram, Threads, and TikTok profiles.
+A macOS popup with large shortcuts to your Facebook, Instagram, Threads, TikTok, Behance, and Portfolio website profiles.
 
 The app icon is rasterized from `app icon.svg` during the build.
 
 ## Draft a post with Codex or Antigravity
 
-Click **Soạn bài**, add or drag in multiple images and videos, enter a caption, and select Facebook, Instagram, Threads, and/or TikTok. **Lưu để đăng sau** saves the caption, destinations, and media references locally in `Posting Drafts`; videos are designated for TikTok. Open **Bài đã soạn** and click a post to preview its full caption and media before choosing Codex or Antigravity to start the posting flow. You can also open either agent directly from the composer. The agent receives a prefilled request, prepares the post in Chrome, then stops for your confirmation before publishing. Chrome/Browser access and signed-in social accounts must already be available to the selected agent.
+Click **Soạn bài**, add or drag in multiple images and videos, enter a caption, and select Facebook, Instagram, Threads, TikTok, Behance, and/or Portfolio. **Lưu để đăng sau** saves the caption, destinations, and media references locally in `Posting Drafts`; videos are designated for TikTok, and Portfolio prepares a project update for `https://github.com/lxhoi/hoiest`. Open **Bài đã soạn** and click a post to preview its full caption and media before choosing Codex or Antigravity to start the posting flow. You can also open either agent directly from the composer. The agent receives a prefilled request, prepares the post in Chrome (or prepares the project commit for `lxhoi/hoiest`), then stops for your confirmation before publishing or pushing. Chrome/Browser access and signed-in social accounts must already be available to the selected agent.
 
 ## Defaults
 
@@ -14,7 +14,7 @@ Click **Soạn bài**, add or drag in multiple images and videos, enter a captio
 - Instagram: 3 posts/week
 - Threads: 7 posts/week
 
-The overview shows each platform tile with its weekly count against the goal set with **Mục tiêu**; select a tile to open that profile. Select **Cập nhật tiến trình**, choose Codex or Antigravity, then confirm to open a read-only audit prompt for the current week. The audit starts only after you press **Gửi** in the selected agent. Postest reloads verified counts from `progress.json` automatically. The request excludes stories, comments, likes, and shares, and asks the agent not to guess dates it cannot verify. Facebook opens the profile for the signed-in account; Instagram, Threads, and TikTok open `hoiest.design`. Draft media remains in the local `Posting Drafts` folder.
+The overview shows each platform tile with its weekly count against the goal set with **Mục tiêu**; select a tile to open that profile. Select **Cập nhật tiến trình**, choose Codex or Antigravity, then confirm to open a read-only audit prompt for the current week. The audit starts only after you press **Gửi** in the selected agent. Postest reloads verified counts from `progress.json` automatically. The request excludes stories, comments, likes, and shares, and asks the agent not to guess dates it cannot verify. Facebook opens the profile for the signed-in account; Instagram, Threads, and TikTok open `hoiest.design`; Behance opens `hoiest`; Portfolio opens `https://hoiest.vercel.app` (backed by `https://github.com/lxhoi/hoiest`). Draft media remains in the local `Posting Drafts` folder.
 
 ## Install
 
