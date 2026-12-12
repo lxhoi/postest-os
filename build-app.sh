@@ -45,6 +45,7 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <array>
       <string>public.image</string>
       <string>public.movie</string>
+      <string>public.folder</string>
     </array>
   </dict>
 </array>
