@@ -1138,6 +1138,54 @@ private struct MenuBarMenuView: View {
     }
 }
 
+// Observe the presenting window, since a native sheet blocks SwiftUI gestures behind it.
+private struct ModalBackgroundClick: NSViewRepresentable {
+    let cancel: () -> Void
+
+    final class Observer: NSView {
+        var cancel: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                guard let self, let host = self.window, let modal = host.attachedSheet,
+                      modal.attachedSheet == nil, modal.isVisible,
+                      let target = event.window else { return event }
+
+                // Nested sheets can leave both the parent and the dashboard exposed.
+                var ancestor: NSWindow? = host
+                while let current = ancestor, current !== target {
+                    ancestor = current.sheetParent
+                }
+                guard ancestor != nil || target === modal else { return event }
+                let point = target.convertPoint(toScreen: event.locationInWindow)
+                guard !modal.frame.contains(point) else { return event }
+                self.cancel?()
+                return nil
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
+
+    func makeNSView(context: Context) -> Observer { Observer() }
+
+    func updateNSView(_ view: Observer, context: Context) {
+        view.cancel = cancel
+    }
+
+    static func dismantleNSView(_ view: Observer, coordinator: ()) {
+        view.stop()
+        view.cancel = nil
+    }
+}
+
 private struct ComposerRequest: Identifiable {
     let id = UUID()
     var editingPost: PreparedPost?
@@ -1214,6 +1262,16 @@ private struct ContentView: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
+        .background {
+            if showSettings || composerRequest != nil || showPreparedPosts || showAuditConfirmation {
+                ModalBackgroundClick {
+                    if showAuditConfirmation { showAuditConfirmation = false }
+                    else if showSettings { showSettings = false }
+                    else if composerRequest != nil { composerRequest = nil }
+                    else { showPreparedPosts = false }
+                }
+            }
+        }
         .sheet(isPresented: $showSettings) { settingsView }
         .sheet(item: $composerRequest) { request in
             PostComposerView(projectURL: projectURL,
@@ -2192,6 +2250,15 @@ private struct PreparedPostsView: View {
         .padding(24)
         .frame(width: 650, height: 590)
         .background(palette.background)
+        .background {
+            if previewPost != nil || editingPost != nil || postPendingDelete != nil {
+                ModalBackgroundClick {
+                    if postPendingDelete != nil { postPendingDelete = nil }
+                    else if previewPost != nil { previewPost = nil }
+                    else { editingPost = nil }
+                }
+            }
+        }
         .sheet(item: $previewPost) { post in
             PreparedPostPreviewView(
                 post: post,
