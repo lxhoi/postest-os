@@ -6,7 +6,13 @@ The app icon is rasterized from `app icon.svg` during the build.
 
 ## Draft a post with Codex or Antigravity
 
-Click **Soạn bài**, add or drag in multiple images and videos, enter a caption, and select social destinations (Facebook, Instagram, Threads, TikTok, Behance) and/or toggle **Đăng dự án lên Portfolio** separately and pick your local website codebase folder. **Lưu để đăng sau** saves the caption, destinations, Portfolio codebase path, and media references locally in `Posting Drafts`; videos are designated for TikTok, while Portfolio instructs the agent to add a new project directly in the selected website codebase from the attached images. Open **Bài đã soạn** and click a post to preview its full caption and media before choosing Codex or Antigravity to start the posting flow. You can also open either agent directly from the composer. The agent receives a prefilled request, prepares social posts in Chrome (stopping for your confirmation before publishing), and for Portfolio adds the new project in the selected website codebase and automatically commits and pushes all changes to `https://github.com/lxhoi/hoiest`. Chrome/Browser access and signed-in social accounts must already be available to the selected agent.
+Click **Soạn bài** (`⌘N`), press `⌘⇧V` to paste screenshots/media from your clipboard, drop images or videos onto the composer (or straight onto the Postest Dock icon), drag rows to reorder media thumbnails, use quick hashtag/CTA snippets, and select social destinations (Facebook, Instagram, Threads, TikTok, Behance) and/or toggle **Đăng dự án lên Portfolio** separately (with optional project title, category, recent website codebase folders, and GitHub repo URL). In-progress new posts auto-save locally until saved, launched, or cleared.
+
+- **1-click default AI agent**: Postest remembers your preferred agent (**Codex** or **Antigravity**) in the split launch buttons across the dashboard, composer, and drafts library—click once to open directly, or use the chevron to switch.
+- **Lưu để đăng sau** saves drafts locally in `Posting Drafts` with status tracking (**Nháp**, **Đã gửi AI**, **Đã đăng**), thumbnail previews, editing (**Sửa**), duplicating (**Nhân bản**), and automatic cleanup of unused media on deletion.
+- **Menu bar & quick dashboard controls**: Access Postest quickly from the macOS menu bar icon, use `+` / `−` steppers on each channel card/row to adjust weekly counts directly, and open the Portfolio website, GitHub repo, or local codebase folder from the dashboard header.
+
+The selected agent receives a prefilled request, prepares social posts in Chrome (stopping for your confirmation before publishing), and for Portfolio adds the new project in the selected website codebase and automatically commits and pushes all changes to `https://github.com/lxhoi/hoiest`. Chrome/Browser access and signed-in social accounts must already be available to the selected agent.
 
 ## Defaults
 

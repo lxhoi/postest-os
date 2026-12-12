@@ -120,6 +120,211 @@ private enum AuditProvider: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+private enum PostStatus: String, CaseIterable, Codable, Identifiable {
+    case draft = "Nháp"
+    case sent = "Đã gửi AI"
+    case posted = "Đã đăng"
+
+    var id: String { rawValue }
+}
+
+private enum PostStatusFilter: String, CaseIterable, Identifiable {
+    case all = "Tất cả"
+    case draft = "Nháp"
+    case sent = "Đã gửi AI"
+    case posted = "Đã đăng"
+
+    var id: String { rawValue }
+
+    var status: PostStatus? {
+        switch self {
+        case .all: return nil
+        case .draft: return .draft
+        case .sent: return .sent
+        case .posted: return .posted
+        }
+    }
+}
+
+private enum PortfolioCategory: String, CaseIterable, Identifiable {
+    case auto = "Tự động"
+    case branding = "Branding"
+    case packaging = "Packaging"
+    case uiux = "UI/UX"
+    case editorial = "Editorial"
+
+    var id: String { rawValue }
+}
+
+private struct ComposerDraftSnapshot: Codable {
+    var caption: String
+    var networkRawValues: [String]
+    var mediaPaths: [String]
+    var portfolioProjectTitle: String
+    var portfolioCategoryRaw: String
+}
+
+private enum ComposerDefaults {
+    static let defaultSnippets = [
+        "#hoiest",
+        "#hoiestdesign",
+        "#branding",
+        "#packaging",
+        "#graphicdesign",
+        "Xem thêm tại hoiest.vercel.app"
+    ]
+    static let draftStorageKey = "composerDraftSnapshotJSON"
+    static let snippetsStorageKey = "captionSnippetsJSON"
+    static let recentCodebasesStorageKey = "recentPortfolioCodebasesJSON"
+
+    static func loadDraftSnapshot() -> ComposerDraftSnapshot? {
+        guard let raw = UserDefaults.standard.string(forKey: draftStorageKey),
+              let data = raw.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(ComposerDraftSnapshot.self, from: data)
+    }
+
+    static func saveDraftSnapshot(_ snapshot: ComposerDraftSnapshot) {
+        guard let data = try? JSONEncoder().encode(snapshot),
+              let text = String(data: data, encoding: .utf8) else { return }
+        UserDefaults.standard.set(text, forKey: draftStorageKey)
+    }
+
+    static func clearDraftSnapshot() {
+        UserDefaults.standard.removeObject(forKey: draftStorageKey)
+    }
+
+    static func loadSnippets() -> [String] {
+        guard let raw = UserDefaults.standard.string(forKey: snippetsStorageKey),
+              let data = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([String].self, from: data),
+              !decoded.isEmpty else {
+            return defaultSnippets
+        }
+        return decoded
+    }
+
+    static func saveSnippets(_ snippets: [String]) {
+        guard let data = try? JSONEncoder().encode(snippets),
+              let text = String(data: data, encoding: .utf8) else { return }
+        UserDefaults.standard.set(text, forKey: snippetsStorageKey)
+    }
+
+    static func loadRecentCodebases() -> [String] {
+        guard let raw = UserDefaults.standard.string(forKey: recentCodebasesStorageKey),
+              let data = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([String].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    static func recordRecentCodebase(_ path: String) {
+        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var current = loadRecentCodebases().filter { $0 != trimmed }
+        current.insert(trimmed, at: 0)
+        if current.count > 5 {
+            current = Array(current.prefix(5))
+        }
+        if let data = try? JSONEncoder().encode(current),
+           let text = String(data: data, encoding: .utf8) {
+            UserDefaults.standard.set(text, forKey: recentCodebasesStorageKey)
+        }
+    }
+}
+
+private enum MediaFileHelper {
+    static func isVideo(_ url: URL) -> Bool {
+        let type = UTType(filenameExtension: url.pathExtension)
+        return type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true
+    }
+
+    static func isSupportedMedia(_ url: URL) -> Bool {
+        let type = UTType(filenameExtension: url.pathExtension)
+        return type?.conforms(to: .image) == true || isVideo(url)
+    }
+
+    static func copyMedia(from source: URL, to projectURL: URL) throws -> URL {
+        guard isSupportedMedia(source) else {
+            throw NSError(domain: "PostestMedia", code: 1, userInfo: [NSLocalizedDescriptionKey: "Chỉ nhận file hình ảnh và video."])
+        }
+        let mediaType = UTType(filenameExtension: source.pathExtension)
+        let hasScope = source.startAccessingSecurityScopedResource()
+        defer { if hasScope { source.stopAccessingSecurityScopedResource() } }
+        let draftsFolder = projectURL.appendingPathComponent("Posting Drafts", isDirectory: true)
+        try FileManager.default.createDirectory(at: draftsFolder, withIntermediateDirectories: true)
+        let ext = source.pathExtension.isEmpty ? (mediaType?.preferredFilenameExtension ?? "png") : source.pathExtension
+        let destination = draftsFolder.appendingPathComponent("post-\(UUID().uuidString).\(ext)")
+        try FileManager.default.copyItem(at: source, to: destination)
+        return destination
+    }
+
+    static func pasteMediaFromClipboard(to projectURL: URL) throws -> [URL] {
+        let pasteboard = NSPasteboard.general
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
+            let supported = urls.filter(isSupportedMedia)
+            if !supported.isEmpty {
+                return try supported.map { try copyMedia(from: $0, to: projectURL) }
+            }
+        }
+        if let image = NSImage(pasteboard: pasteboard),
+           let tiff = image.tiffRepresentation,
+           let bitmap = NSBitmapImageRep(data: tiff),
+           let pngData = bitmap.representation(using: .png, properties: [:]) {
+            let draftsFolder = projectURL.appendingPathComponent("Posting Drafts", isDirectory: true)
+            try FileManager.default.createDirectory(at: draftsFolder, withIntermediateDirectories: true)
+            let destination = draftsFolder.appendingPathComponent("post-\(UUID().uuidString).png")
+            try pngData.write(to: destination, options: .atomic)
+            return [destination]
+        }
+        throw NSError(domain: "PostestMedia", code: 2, userInfo: [NSLocalizedDescriptionKey: "Clipboard chưa có hình ảnh hoặc video."])
+    }
+}
+
+@MainActor
+private final class QuickLaunchCoordinator: ObservableObject {
+    static let shared = QuickLaunchCoordinator()
+
+    @Published var pendingMediaURLs: [URL] = []
+    @Published var openComposerSignal = 0
+    @Published var openPreparedPostsSignal = 0
+
+    func requestOpenComposer(with mediaURLs: [URL] = []) {
+        if !mediaURLs.isEmpty {
+            pendingMediaURLs.append(contentsOf: mediaURLs)
+        }
+        openComposerSignal += 1
+    }
+
+    func requestOpenPreparedPosts() {
+        openPreparedPostsSignal += 1
+    }
+
+    func consumePendingMediaURLs() -> [URL] {
+        let urls = pendingMediaURLs
+        pendingMediaURLs = []
+        return urls
+    }
+
+    func handleIncomingFiles(_ urls: [URL]) {
+        let projectURL = Bundle.main.bundleURL.deletingLastPathComponent()
+        let copied = urls
+            .filter(MediaFileHelper.isSupportedMedia)
+            .compactMap { try? MediaFileHelper.copyMedia(from: $0, to: projectURL) }
+        guard !copied.isEmpty else { return }
+        requestOpenComposer(with: copied)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+}
+
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func application(_ application: NSApplication, open urls: [URL]) {
+        Task { @MainActor in
+            QuickLaunchCoordinator.shared.handleIncomingFiles(urls)
+        }
+    }
+}
+
 private struct PreparedPost: Identifiable, Codable {
     let id: UUID
     var caption: String
@@ -127,11 +332,19 @@ private struct PreparedPost: Identifiable, Codable {
     var mediaPaths: [String]
     var portfolioCodebasePath: String?
     var portfolioRepoURL: String?
+    var portfolioProjectTitle: String?
+    var portfolioCategory: String?
+    var status: PostStatus?
     let createdAt: Date
+
+    var resolvedStatus: PostStatus { status ?? .draft }
 
     var preview: String {
         let firstLine = caption.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         if !firstLine.isEmpty { return firstLine }
+        if let title = portfolioProjectTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+            return title
+        }
         if networks.contains(Network.portfolio.rawValue) {
             return "Dự án Portfolio · \(mediaPaths.count) file"
         }
@@ -153,34 +366,116 @@ private final class PreparedPostStore: ObservableObject {
         load()
     }
 
-    func save(caption: String,
+    @discardableResult
+    func save(editingPostID: UUID? = nil,
+              caption: String,
               networks: [Network],
               mediaURLs: [URL],
               portfolioCodebasePath: String?,
-              portfolioRepoURL: String?) -> Bool {
+              portfolioRepoURL: String?,
+              portfolioProjectTitle: String? = nil,
+              portfolioCategory: String? = nil,
+              status: PostStatus? = nil) -> Bool {
         do {
             try FileManager.default.createDirectory(at: libraryURL, withIntermediateDirectories: true)
             let trimmedCodebasePath = portfolioCodebasePath?.trimmingCharacters(in: .whitespacesAndNewlines)
             let resolvedRepo = networks.contains(.portfolio)
                 ? Network.resolvedPortfolioRepoURL(portfolioRepoURL)
                 : nil
-            let post = PreparedPost(id: UUID(),
+            let trimmedProjectTitle = portfolioProjectTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normalizedCategory = (portfolioCategory?.isEmpty == false && portfolioCategory != PortfolioCategory.auto.rawValue)
+                ? portfolioCategory
+                : nil
+
+            let existingIndex = editingPostID.flatMap { id in posts.firstIndex(where: { $0.id == id }) }
+            let postID = editingPostID ?? UUID()
+            let existingPost = existingIndex.map { posts[$0] }
+            let resolvedStatus = status ?? existingPost?.resolvedStatus ?? .draft
+
+            let post = PreparedPost(id: postID,
                                     caption: caption,
                                     networks: networks.map(\.rawValue),
                                     mediaPaths: mediaURLs.map(\.path),
                                     portfolioCodebasePath: trimmedCodebasePath?.isEmpty == false ? trimmedCodebasePath : nil,
                                     portfolioRepoURL: resolvedRepo,
-                                    createdAt: Date())
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            let data = try encoder.encode(post)
-            try data.write(to: libraryURL.appendingPathComponent("\(post.id.uuidString).json"), options: .atomic)
-            posts.insert(post, at: 0)
+                                    portfolioProjectTitle: trimmedProjectTitle?.isEmpty == false ? trimmedProjectTitle : nil,
+                                    portfolioCategory: normalizedCategory,
+                                    status: resolvedStatus,
+                                    createdAt: existingPost?.createdAt ?? Date())
+            try persist(post)
+            if let existingIndex {
+                posts[existingIndex] = post
+            } else {
+                posts.insert(post, at: 0)
+            }
+            cleanupOrphanMedia()
             errorMessage = nil
             return true
         } catch {
             errorMessage = "Không lưu được bài soạn sẵn: \(error.localizedDescription)"
             return false
+        }
+    }
+
+    func duplicate(_ post: PreparedPost) {
+        do {
+            try FileManager.default.createDirectory(at: libraryURL, withIntermediateDirectories: true)
+            let copy = PreparedPost(id: UUID(),
+                                    caption: post.caption,
+                                    networks: post.networks,
+                                    mediaPaths: post.mediaPaths,
+                                    portfolioCodebasePath: post.portfolioCodebasePath,
+                                    portfolioRepoURL: post.portfolioRepoURL,
+                                    portfolioProjectTitle: post.portfolioProjectTitle,
+                                    portfolioCategory: post.portfolioCategory,
+                                    status: .draft,
+                                    createdAt: Date())
+            try persist(copy)
+            posts.insert(copy, at: 0)
+            errorMessage = nil
+        } catch {
+            errorMessage = "Không thể nhân bản bài: \(error.localizedDescription)"
+        }
+    }
+
+    func setStatus(_ post: PreparedPost, to status: PostStatus) {
+        guard let index = posts.firstIndex(where: { $0.id == post.id }) else { return }
+        var updated = posts[index]
+        updated.status = status
+        do {
+            try persist(updated)
+            posts[index] = updated
+            errorMessage = nil
+        } catch {
+            errorMessage = "Không cập nhật được trạng thái: \(error.localizedDescription)"
+        }
+    }
+
+    func delete(_ post: PreparedPost) {
+        let jsonURL = libraryURL.appendingPathComponent("\(post.id.uuidString).json")
+        try? FileManager.default.removeItem(at: jsonURL)
+        posts.removeAll { $0.id == post.id }
+        cleanupOrphanMedia()
+        errorMessage = nil
+    }
+
+    func cleanupOrphanMedia(keeping additionalPaths: Set<String> = []) {
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: libraryURL,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        var referencedPaths = Set(posts.flatMap(\.mediaPaths))
+        if let draft = ComposerDefaults.loadDraftSnapshot() {
+            referencedPaths.formUnion(draft.mediaPaths)
+        }
+        referencedPaths.formUnion(additionalPaths)
+
+        for entry in entries {
+            let name = entry.lastPathComponent
+            guard name.hasPrefix("post-"), !referencedPaths.contains(entry.path) else { continue }
+            try? FileManager.default.removeItem(at: entry)
         }
     }
 
@@ -203,13 +498,25 @@ private final class PreparedPostStore: ObservableObject {
                                               mediaURLs: mediaURLs,
                                               caption: post.caption,
                                               portfolioCodebaseURL: portfolioCodebaseURL,
-                                              portfolioRepoURL: resolvedRepoURL),
+                                              portfolioRepoURL: resolvedRepoURL,
+                                              portfolioProjectTitle: post.portfolioProjectTitle,
+                                              portfolioCategory: post.portfolioCategory),
               NSWorkspace.shared.open(url) else {
             errorMessage = "Không mở được chat \(provider.rawValue). Hãy kiểm tra ứng dụng đã cài chưa."
             return false
         }
+        if post.resolvedStatus == .draft {
+            setStatus(post, to: .sent)
+        }
         errorMessage = nil
         return true
+    }
+
+    private func persist(_ post: PreparedPost) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(post)
+        try data.write(to: libraryURL.appendingPathComponent("\(post.id.uuidString).json"), options: .atomic)
     }
 
     private func load() {
@@ -235,17 +542,22 @@ private enum PostAgentLauncher {
                     mediaURLs: [URL],
                     caption: String,
                     portfolioCodebaseURL: URL? = nil,
-                    portfolioRepoURL: String? = nil) -> URL? {
+                    portfolioRepoURL: String? = nil,
+                    portfolioProjectTitle: String? = nil,
+                    portfolioCategory: String? = nil) -> URL? {
         let socialNetworks = networks.filter { $0 != .portfolio }
         let includesPortfolio = networks.contains(.portfolio)
         let trimmedCaption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedProjectTitle = portfolioProjectTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedCategory = (portfolioCategory?.isEmpty == false && portfolioCategory != PortfolioCategory.auto.rawValue)
+            ? portfolioCategory
+            : nil
         let mediaSection: String
         if mediaURLs.isEmpty {
             mediaSection = "Chưa có hình đính kèm trong Posting Drafts (hãy hỏi tôi đường dẫn ảnh dự án hoặc dùng ảnh tôi cung cấp trong chat)."
         } else {
             let mediaList = mediaURLs.map { url in
-                let type = UTType(filenameExtension: url.pathExtension)
-                let kind = type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true ? "video" : "image"
+                let kind = MediaFileHelper.isVideo(url) ? "video" : "image"
                 return "- \(url.path) (\(kind))"
             }.joined(separator: "\n")
             mediaSection = """
@@ -270,14 +582,22 @@ private enum PostAgentLauncher {
             } else {
                 "Tìm bản clone local của repo \(resolvedRepoURL) trên máy (hoặc clone tạm nếu chưa có)."
             }
+            var metadataHints: [String] = []
+            if let trimmedProjectTitle, !trimmedProjectTitle.isEmpty {
+                metadataHints.append("Tên dự án gợi ý: \(trimmedProjectTitle).")
+            }
+            if let normalizedCategory {
+                metadataHints.append("Danh mục gợi ý: \(normalizedCategory).")
+            }
             let captionGuidance = trimmedCaption.isEmpty
-                ? "Không có ghi chú nhập sẵn: hãy xem trực tiếp toàn bộ các hình đã gửi, tự đặt tên dự án phù hợp và viết đầy đủ thông tin dự án giống các dự án khác trong codebase."
-                : "Hãy kết hợp ghi chú trong thẻ caption cùng việc phân tích trực tiếp các hình đã gửi để đặt tên dự án và viết đầy đủ thông tin dự án giống các dự án khác trong codebase."
+                ? "Không có ghi chú nhập sẵn: hãy xem trực tiếp toàn bộ các hình đã gửi, đặt tên dự án phù hợp và viết đầy đủ thông tin dự án giống các dự án khác trong codebase."
+                : "Hãy kết hợp ghi chú trong thẻ caption cùng việc phân tích trực tiếp các hình đã gửi để hoàn thiện đầy đủ thông tin dự án giống các dự án khác trong codebase."
+            let metadataBlock = metadataHints.isEmpty ? "" : "\n" + metadataHints.joined(separator: " ")
             instructions.append("""
             Với Website Portfolio (repo \(resolvedRepoURL)):
             \(codebaseInstruction)
             Hãy thêm một dự án mới từ các hình đã gửi. Đọc cấu trúc codebase và các dự án hiện có (ví dụ trong src/data/projects.ts và public/projects/) để nắm đúng chuẩn đặt thư mục ảnh, định dạng dữ liệu, giọng văn và bố cục thông tin.
-            \(captionGuidance)
+            \(captionGuidance)\(metadataBlock)
             Tạo thư mục ảnh cho dự án mới trong codebase (sắp xếp gọn gàng theo chuẩn các dự án khác), cập nhật danh sách dự án trong codebase với đầy đủ tên dự án và toàn bộ trường thông tin như những dự án khác (tiếng Việt và tiếng Anh nếu codebase đang dùng song ngữ).
             Sau khi sửa và kiểm tra lỗi ở codebase, hãy tự động cập nhật nếu remote có commit mới (pull/rebase), stage toàn bộ thay đổi (git add -A), commit với message rõ ràng và push lên \(resolvedRepoURL) (origin main), rồi báo lại tóm tắt dự án đã thêm cùng danh sách file và commit hash.
             """)
@@ -552,7 +872,11 @@ private final class ReminderModel: ObservableObject {
 
 @main
 struct SocialPostingReminderApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = ReminderModel()
+    @StateObject private var preparedPostStore = PreparedPostStore(
+        projectURL: Bundle.main.bundleURL.deletingLastPathComponent()
+    )
 
     init() {
         if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "png"),
@@ -563,28 +887,112 @@ struct SocialPostingReminderApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Postest") {
-            ContentView(model: model)
+        WindowGroup("Postest", id: "main") {
+            ContentView(model: model, preparedPostStore: preparedPostStore)
                 .frame(minWidth: 720, minHeight: 660)
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
         }
         .defaultSize(width: 760, height: 700)
         .windowResizability(.contentSize)
+
+        MenuBarExtra("Postest", systemImage: "paperplane.circle") {
+            MenuBarMenuView(model: model, preparedPostStore: preparedPostStore)
+        }
+        .menuBarExtraStyle(.menu)
     }
+}
+
+private struct MenuBarMenuView: View {
+    @ObservedObject var model: ReminderModel
+    @ObservedObject var preparedPostStore: PreparedPostStore
+    @Environment(\.openWindow) private var openWindow
+
+    private var totalTarget: Int {
+        Network.allCases.reduce(0) { $0 + model.state.target(for: $1) }
+    }
+
+    private var totalPosted: Int {
+        Network.allCases.reduce(0) { $0 + model.state.count(for: $1) }
+    }
+
+    private var draftCount: Int {
+        preparedPostStore.posts.filter { $0.resolvedStatus == .draft }.count
+    }
+
+    var body: some View {
+        Button("Soạn bài mới...") {
+            openMainAndActivate()
+            QuickLaunchCoordinator.shared.requestOpenComposer()
+        }
+
+        Button(draftCount > 0 ? "Bài đã soạn (\(draftCount) nháp)" : "Bài đã soạn") {
+            openMainAndActivate()
+            QuickLaunchCoordinator.shared.requestOpenPreparedPosts()
+        }
+
+        Button("Mở cửa sổ Postest") {
+            openMainAndActivate()
+        }
+
+        Divider()
+
+        Text(totalTarget > 0
+             ? "\(model.state.weekKey): \(totalPosted) / \(totalTarget) bài"
+             : "\(model.state.weekKey): Chưa đặt mục tiêu")
+
+        ForEach(Network.allCases) { network in
+            let posted = model.state.count(for: network)
+            let target = model.state.target(for: network)
+            let suffix = target > 0 ? "\(posted)/\(target)" : "\(posted)"
+            Button("\(network.rawValue) (\(suffix))") {
+                NSWorkspace.shared.open(network.profileURL)
+            }
+        }
+    }
+
+    private func openMainAndActivate() {
+        openWindow(id: "main")
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+}
+
+private struct ComposerRequest: Identifiable {
+    let id = UUID()
+    var editingPost: PreparedPost?
+    var initialMediaURLs: [URL]
 }
 
 private struct ContentView: View {
     @ObservedObject var model: ReminderModel
-    @StateObject private var preparedPostStore: PreparedPostStore
+    @ObservedObject var preparedPostStore: PreparedPostStore
+    @ObservedObject private var quickLaunch = QuickLaunchCoordinator.shared
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("platformDisplayMode") private var displayMode: DisplayMode = .list
+    @AppStorage("preferredAgent") private var preferredAgent: AuditProvider = .codex
+    @AppStorage("portfolioCodebasePath") private var portfolioCodebasePath = ""
+    @AppStorage("portfolioRepoURL") private var portfolioRepoURL = Network.defaultPortfolioRepoURL
     @State private var showSettings = false
-    @State private var showComposer = false
+    @State private var composerRequest: ComposerRequest?
     @State private var showPreparedPosts = false
     @State private var showAuditConfirmation = false
     @State private var selectedAuditProvider: AuditProvider = .codex
 
     private var palette: StudioPalette { StudioPalette(colorScheme: colorScheme) }
+    private var projectURL: URL { Bundle.main.bundleURL.deletingLastPathComponent() }
+
+    private var trimmedPortfolioCodebasePath: String {
+        portfolioCodebasePath.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var hasValidPortfolioFolder: Bool {
+        guard !trimmedPortfolioCodebasePath.isEmpty else { return false }
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: trimmedPortfolioCodebasePath, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    private var resolvedPortfolioRepoURL: URL? {
+        URL(string: Network.resolvedPortfolioRepoURL(portfolioRepoURL))
+    }
 
     private var totalTarget: Int {
         Network.allCases.reduce(0) { $0 + model.state.target(for: $1) }
@@ -614,13 +1022,6 @@ private struct ContentView: View {
         return model.state.weekKey
     }
 
-    init(model: ReminderModel) {
-        self.model = model
-        _preparedPostStore = StateObject(wrappedValue: PreparedPostStore(
-            projectURL: Bundle.main.bundleURL.deletingLastPathComponent()
-        ))
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             headerBar
@@ -631,21 +1032,48 @@ private struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.background)
         .sheet(isPresented: $showSettings) { settingsView }
-        .sheet(isPresented: $showComposer) {
-            PostComposerView(projectURL: Bundle.main.bundleURL.deletingLastPathComponent(),
-                             preparedPostStore: preparedPostStore)
+        .sheet(item: $composerRequest) { request in
+            PostComposerView(projectURL: projectURL,
+                             preparedPostStore: preparedPostStore,
+                             editingPost: request.editingPost,
+                             initialMediaURLs: request.initialMediaURLs)
         }
         .sheet(isPresented: $showPreparedPosts) {
-            PreparedPostsView(store: preparedPostStore)
+            PreparedPostsView(store: preparedPostStore, projectURL: projectURL)
+        }
+        .onAppear { consumePendingLaunches() }
+        .task(id: quickLaunch.openComposerSignal) {
+            if quickLaunch.openComposerSignal > 0 {
+                consumePendingLaunches()
+            }
+        }
+        .task(id: quickLaunch.openPreparedPostsSignal) {
+            if quickLaunch.openPreparedPostsSignal > 0 {
+                showSettings = false
+                composerRequest = nil
+                showPreparedPosts = true
+            }
         }
         .alert("Rà soát bằng \(selectedAuditProvider.rawValue)?", isPresented: $showAuditConfirmation) {
             Button("Hủy", role: .cancel) {}
             Button("Tiếp tục với \(selectedAuditProvider.rawValue)") {
-                model.auditPosts(using: selectedAuditProvider,
-                                 projectURL: Bundle.main.bundleURL.deletingLastPathComponent())
+                model.auditPosts(using: selectedAuditProvider, projectURL: projectURL)
             }
         } message: {
             Text("\(selectedAuditProvider.rawValue) sẽ kiểm tra bài đăng tuần này trên các hồ sơ mạng xã hội. Việc rà soát sẽ tốn token. Sau khi chat mở, bạn nhấn Gửi để bắt đầu.")
+        }
+    }
+
+    private func consumePendingLaunches() {
+        let droppedMedia = quickLaunch.consumePendingMediaURLs()
+        if !droppedMedia.isEmpty {
+            showSettings = false
+            showPreparedPosts = false
+            composerRequest = ComposerRequest(editingPost: nil, initialMediaURLs: droppedMedia)
+        } else if quickLaunch.openComposerSignal > 0 && composerRequest == nil {
+            showSettings = false
+            showPreparedPosts = false
+            composerRequest = ComposerRequest(editingPost: nil, initialMediaURLs: [])
         }
     }
 
@@ -662,32 +1090,24 @@ private struct ContentView: View {
             }
             Spacer(minLength: 12)
             HStack(spacing: 8) {
-                Menu {
-                    ForEach(AuditProvider.allCases) { provider in
-                        Button(provider.rawValue) {
-                            selectedAuditProvider = provider
-                            showAuditConfirmation = true
-                        }
-                    }
-                } label: {
-                    StudioButtonLabel(
-                        title: model.isAuditing ? "Đang rà soát" : "Rà soát tuần",
-                        systemImage: model.isAuditing ? "hourglass" : "arrow.triangle.2.circlepath",
-                        foreground: palette.textPrimary,
-                        background: palette.card,
-                        border: palette.hairline,
-                        showsMenuChevron: true
-                    )
+                AgentSplitButton(
+                    titleBuilder: { provider in
+                        model.isAuditing ? "Đang rà soát" : "Rà soát (\(provider.rawValue))"
+                    },
+                    systemImage: model.isAuditing ? "hourglass" : "arrow.triangle.2.circlepath",
+                    style: .secondary,
+                    palette: palette,
+                    isDisabled: model.isAuditing
+                ) { provider in
+                    preferredAgent = provider
+                    selectedAuditProvider = provider
+                    showAuditConfirmation = true
                 }
-                .menuStyle(.button)
-                .buttonStyle(StudioPressButtonStyle())
-                .fixedSize()
-                .disabled(model.isAuditing)
-                .help("Kiểm tra bài đã đăng tuần này qua Codex hoặc Antigravity")
+                .help("Bấm để rà soát ngay với agent mặc định, hoặc bấm mũi tên để đổi giữa Codex và Antigravity")
 
                 Button { showPreparedPosts = true } label: {
                     StudioButtonLabel(
-                        title: "Bài đã soạn",
+                        title: preparedPostStore.posts.isEmpty ? "Bài đã soạn" : "Bài đã soạn (\(preparedPostStore.posts.count))",
                         systemImage: "tray",
                         foreground: palette.textPrimary,
                         background: palette.card,
@@ -709,7 +1129,9 @@ private struct ContentView: View {
                 .buttonStyle(StudioPressButtonStyle())
                 .help("Cài mục tiêu tuần")
 
-                Button { showComposer = true } label: {
+                Button {
+                    composerRequest = ComposerRequest(editingPost: nil, initialMediaURLs: [])
+                } label: {
                     StudioButtonLabel(
                         title: "Soạn bài",
                         systemImage: "square.and.pencil",
@@ -719,7 +1141,8 @@ private struct ContentView: View {
                     )
                 }
                 .buttonStyle(StudioPressButtonStyle())
-                .help("Soạn bài mới")
+                .keyboardShortcut("n", modifiers: [.command])
+                .help("Soạn bài mới (⌘N)")
             }
         }
     }
@@ -802,7 +1225,9 @@ private struct ContentView: View {
                                     network: network,
                                     target: model.state.target(for: network),
                                     posted: model.state.count(for: network),
-                                    palette: palette
+                                    palette: palette,
+                                    onIncrement: { model.markPosted(network) },
+                                    onDecrement: { model.undo(network) }
                                 )
                                 if index < Network.socialCases.count - 1 {
                                     Divider()
@@ -824,23 +1249,43 @@ private struct ContentView: View {
                                     network: network,
                                     target: model.state.target(for: network),
                                     posted: model.state.count(for: network),
-                                    palette: palette
+                                    palette: palette,
+                                    onIncrement: { model.markPosted(network) },
+                                    onDecrement: { model.undo(network) }
                                 )
                             }
                         }
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Website Portfolio")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
+                        HStack(spacing: 8) {
+                            Text("Website Portfolio")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(palette.textSecondary)
+                            Spacer()
+                            if hasValidPortfolioFolder {
+                                quickLinkPill(title: "Codebase", systemImage: "folder") {
+                                    NSWorkspace.shared.open(URL(fileURLWithPath: trimmedPortfolioCodebasePath, isDirectory: true))
+                                }
+                            }
+                            if let repoURL = resolvedPortfolioRepoURL {
+                                quickLinkPill(title: "GitHub", systemImage: "link") {
+                                    NSWorkspace.shared.open(repoURL)
+                                }
+                            }
+                            quickLinkPill(title: "Web", systemImage: "globe") {
+                                NSWorkspace.shared.open(Network.portfolio.profileURL)
+                            }
+                        }
 
                         if displayMode == .list {
                             PlatformListRow(
                                 network: .portfolio,
                                 target: model.state.target(for: .portfolio),
                                 posted: model.state.count(for: .portfolio),
-                                palette: palette
+                                palette: palette,
+                                onIncrement: { model.markPosted(.portfolio) },
+                                onDecrement: { model.undo(.portfolio) }
                             )
                             .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay {
@@ -853,7 +1298,9 @@ private struct ContentView: View {
                                 network: .portfolio,
                                 target: model.state.target(for: .portfolio),
                                 posted: model.state.count(for: .portfolio),
-                                palette: palette
+                                palette: palette,
+                                onIncrement: { model.markPosted(.portfolio) },
+                                onDecrement: { model.undo(.portfolio) }
                             )
                         }
                     }
@@ -861,6 +1308,26 @@ private struct ContentView: View {
             }
             .animation(StudioMotion.standard, value: displayMode)
         }
+    }
+
+    private func quickLinkPill(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 10, weight: .medium))
+                Text(title)
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(palette.textSecondary)
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: 1)
+            }
+        }
+        .buttonStyle(StudioPressButtonStyle())
     }
 
     private var settingsView: some View {
@@ -1027,6 +1494,142 @@ private struct StudioButtonLabel: View {
     }
 }
 
+private struct AgentSplitButton: View {
+    enum Style {
+        case primary
+        case secondary
+    }
+
+    @AppStorage("preferredAgent") private var preferredAgent: AuditProvider = .codex
+    let titleBuilder: (AuditProvider) -> String
+    let systemImage: String
+    let style: Style
+    let palette: StudioPalette
+    var isDisabled: Bool = false
+    let action: (AuditProvider) -> Void
+
+    private var foreground: Color {
+        style == .primary ? palette.card : palette.textPrimary
+    }
+
+    private var background: Color {
+        style == .primary ? palette.textPrimary : palette.card
+    }
+
+    private var dividerColor: Color {
+        style == .primary ? palette.card.opacity(0.22) : palette.hairline
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button {
+                action(preferredAgent)
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 13, weight: .medium))
+                        .frame(width: 15, height: 15)
+                    Text(titleBuilder(preferredAgent))
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(foreground)
+                .padding(.leading, 12)
+                .padding(.trailing, 9)
+                .frame(height: 32)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(StudioPressButtonStyle())
+
+            Rectangle()
+                .fill(dividerColor)
+                .frame(width: 1, height: 16)
+
+            Menu {
+                ForEach(AuditProvider.allCases) { provider in
+                    Button {
+                        preferredAgent = provider
+                        action(provider)
+                    } label: {
+                        if provider == preferredAgent {
+                            Label("\(provider.rawValue) (Mặc định)", systemImage: "checkmark")
+                        } else {
+                            Text(provider.rawValue)
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(foreground.opacity(0.85))
+                    .frame(width: 26, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        }
+        .background(background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            if style == .secondary {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: 1)
+            }
+        }
+        .fixedSize()
+        .opacity(isDisabled ? 0.45 : 1)
+        .disabled(isDisabled)
+    }
+}
+
+private struct MediaThumbnailView: View {
+    let url: URL
+    let size: CGFloat
+    let palette: StudioPalette
+    @State private var thumbnail: NSImage?
+
+    private var isVideo: Bool { MediaFileHelper.isVideo(url) }
+
+    var body: some View {
+        ZStack {
+            if let thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                palette.raised
+                Image(systemName: isVideo ? "video" : "photo")
+                    .font(.system(size: size * 0.36, weight: .regular))
+                    .foregroundStyle(palette.textMuted)
+            }
+            if isVideo {
+                Image(systemName: "play.fill")
+                    .font(.system(size: max(9, size * 0.28), weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(4)
+                    .background(Color.black.opacity(0.55), in: Circle())
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: 1)
+        }
+        .task(id: url) {
+            if isVideo {
+                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+                generator.appliesPreferredTrackTransform = true
+                if let frame = try? await generator.image(at: .zero) {
+                    thumbnail = NSImage(cgImage: frame.image, size: .zero)
+                }
+            } else {
+                thumbnail = NSImage(contentsOf: url)
+            }
+        }
+    }
+}
+
 private struct StudioPressButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -1056,11 +1659,52 @@ private struct StudioProgressBar: View {
     }
 }
 
+private struct QuickCountStepper: View {
+    let posted: Int
+    let palette: StudioPalette
+    let onIncrement: () -> Void
+    let onDecrement: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button(action: onDecrement) {
+                Image(systemName: "minus")
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(posted == 0)
+            .opacity(posted == 0 ? 0.35 : 0.8)
+            .help("Giảm 1 bài tuần này")
+
+            Button(action: onIncrement) {
+                Image(systemName: "plus")
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(0.85)
+            .help("Cộng 1 bài đã đăng tuần này")
+        }
+        .foregroundStyle(palette.textSecondary)
+        .padding(.horizontal, 2)
+        .background(palette.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: 1)
+        }
+    }
+}
+
 private struct PlatformListRow: View {
     let network: Network
     let target: Int
     let posted: Int
     let palette: StudioPalette
+    let onIncrement: () -> Void
+    let onDecrement: () -> Void
     @State private var isHovered = false
 
     private var isGoalMet: Bool { target > 0 && posted >= target }
@@ -1072,52 +1716,63 @@ private struct PlatformListRow: View {
     }
 
     var body: some View {
-        Button {
-            NSWorkspace.shared.open(network.profileURL)
-        } label: {
-            HStack(spacing: 12) {
-                PlatformIcon(network: network, size: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(network.rawValue)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
-                    Text(network.handleLabel)
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(palette.textMuted)
-                }
-                Spacer(minLength: 16)
+        HStack(spacing: 12) {
+            Button {
+                NSWorkspace.shared.open(network.profileURL)
+            } label: {
                 HStack(spacing: 12) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 6, height: 6)
-                    StudioProgressBar(
-                        ratio: ratio,
-                        fill: isGoalMet ? palette.positive : palette.accent,
-                        track: palette.raised,
-                        height: 4
-                    )
-                    .frame(width: 88)
-                    Text(target == 0 ? "Chưa đặt mục tiêu" : "\(posted) / \(target)")
-                        .font(.system(size: 13, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(target == 0 ? palette.textMuted : palette.textPrimary)
-                        .frame(width: 112, alignment: .trailing)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(isHovered ? palette.textPrimary : palette.textMuted)
-                        .frame(width: 16, height: 16)
+                    PlatformIcon(network: network, size: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(network.rawValue)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                        Text(network.handleLabel)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(palette.textMuted)
+                    }
+                    Spacer(minLength: 16)
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(statusColor)
+                            .frame(width: 6, height: 6)
+                        StudioProgressBar(
+                            ratio: ratio,
+                            fill: isGoalMet ? palette.positive : palette.accent,
+                            track: palette.raised,
+                            height: 4
+                        )
+                        .frame(width: 80)
+                        Text(target == 0 ? "\(posted) bài" : "\(posted) / \(target)")
+                            .font(.system(size: 13, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(target == 0 ? palette.textMuted : palette.textPrimary)
+                            .frame(width: 58, alignment: .trailing)
+                    }
                 }
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
-            .background(isHovered ? palette.raised.opacity(0.72) : Color.clear)
-            .contentShape(Rectangle())
+            .buttonStyle(StudioPressButtonStyle())
+            .help("Mở trang cá nhân \(network.rawValue)")
+
+            QuickCountStepper(posted: posted, palette: palette, onIncrement: onIncrement, onDecrement: onDecrement)
+
+            Button {
+                NSWorkspace.shared.open(network.profileURL)
+            } label: {
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isHovered ? palette.textPrimary : palette.textMuted)
+                    .frame(width: 16, height: 16)
+            }
+            .buttonStyle(.plain)
+            .help("Mở trang cá nhân \(network.rawValue)")
         }
-        .buttonStyle(StudioPressButtonStyle())
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: 56, maxHeight: 56)
+        .background(isHovered ? palette.raised.opacity(0.72) : Color.clear)
         .onHover { hovering in
             withAnimation(StudioMotion.interaction) { isHovered = hovering }
         }
-        .help("Mở trang cá nhân \(network.rawValue)")
     }
 }
 
@@ -1126,6 +1781,8 @@ private struct PlatformGridCard: View {
     let target: Int
     let posted: Int
     let palette: StudioPalette
+    let onIncrement: () -> Void
+    let onDecrement: () -> Void
     @State private var isHovered = false
 
     private var isGoalMet: Bool { target > 0 && posted >= target }
@@ -1137,60 +1794,65 @@ private struct PlatformGridCard: View {
     }
 
     var body: some View {
-        Button {
-            NSWorkspace.shared.open(network.profileURL)
-        } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center, spacing: 8) {
-                    PlatformIcon(network: network, size: 36)
-                    Spacer()
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 6, height: 6)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(isHovered ? palette.textPrimary : palette.textMuted)
-                        .frame(width: 16, height: 16)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                NSWorkspace.shared.open(network.profileURL)
+            } label: {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .center, spacing: 8) {
+                        PlatformIcon(network: network, size: 36)
+                        Spacer()
+                        Circle()
+                            .fill(statusColor)
+                            .frame(width: 6, height: 6)
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(isHovered ? palette.textPrimary : palette.textMuted)
+                            .frame(width: 16, height: 16)
+                    }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(network.rawValue)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
-                    Text(network.handleLabel)
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(palette.textMuted)
-                }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(network.rawValue)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                        Text(network.handleLabel)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(palette.textMuted)
+                    }
 
-                Spacer(minLength: 8)
+                    Spacer(minLength: 4)
 
-                VStack(alignment: .leading, spacing: 8) {
                     StudioProgressBar(
                         ratio: ratio,
                         fill: isGoalMet ? palette.positive : palette.accent,
                         track: palette.raised,
                         height: 4
                     )
-                    Text(target == 0 ? "Chưa đặt mục tiêu" : "\(posted) / \(target) bài")
-                        .font(.system(size: 12, weight: .regular))
-                        .monospacedDigit()
-                        .foregroundStyle(target == 0 ? palette.textMuted : palette.textSecondary)
                 }
+                .contentShape(Rectangle())
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading)
-            .background(isHovered ? palette.raised : palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(palette.hairline, lineWidth: 1)
+            .buttonStyle(StudioPressButtonStyle())
+            .help("Mở trang cá nhân \(network.rawValue)")
+
+            HStack(spacing: 8) {
+                Text(target == 0 ? "\(posted) bài" : "\(posted) / \(target) bài")
+                    .font(.system(size: 12, weight: .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(target == 0 ? palette.textMuted : palette.textSecondary)
+                Spacer()
+                QuickCountStepper(posted: posted, palette: palette, onIncrement: onIncrement, onDecrement: onDecrement)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(StudioPressButtonStyle())
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading)
+        .background(isHovered ? palette.raised : palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: 1)
+        }
         .onHover { hovering in
             withAnimation(StudioMotion.interaction) { isHovered = hovering }
         }
-        .help("Mở trang cá nhân \(network.rawValue)")
     }
 }
 
@@ -1219,34 +1881,49 @@ private struct PlatformIcon: View {
 
 private struct PreparedPostsView: View {
     @ObservedObject var store: PreparedPostStore
+    let projectURL: URL
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("preferredAgent") private var preferredAgent: AuditProvider = .codex
     @AppStorage("portfolioCodebasePath") private var portfolioCodebasePath = ""
     @AppStorage("portfolioRepoURL") private var portfolioRepoURL = Network.defaultPortfolioRepoURL
+    @State private var selectedFilter: PostStatusFilter = .all
     @State private var previewPost: PreparedPost?
+    @State private var editingPost: PreparedPost?
+    @State private var postPendingDelete: PreparedPost?
 
     private var palette: StudioPalette { StudioPalette(colorScheme: colorScheme) }
 
+    private var filteredPosts: [PreparedPost] {
+        guard let targetStatus = selectedFilter.status else { return store.posts }
+        return store.posts.filter { $0.resolvedStatus == targetStatus }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Bài đã soạn sẵn")
                     .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(palette.textPrimary)
-                Text("Chọn một bài để xem lại caption và media, sau đó mở luồng đăng qua Codex hoặc Antigravity.")
+                Text("Bấm tên bài để xem trước, Sửa/Nhân bản nhanh, hoặc mở thẳng bằng agent mặc định.")
                     .font(.system(size: 13, weight: .regular))
                     .foregroundStyle(palette.textSecondary)
             }
 
-            if store.posts.isEmpty {
+            if !store.posts.isEmpty {
+                filterBar
+            }
+
+            if filteredPosts.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "tray")
                         .font(.system(size: 24, weight: .regular))
                         .foregroundStyle(palette.textMuted)
-                    Text("Chưa có bài soạn sẵn")
+                    Text(store.posts.isEmpty ? "Chưa có bài soạn sẵn" : "Không có bài trong mục \(selectedFilter.rawValue)")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(palette.textPrimary)
-                    Text("Soạn bài mới rồi chọn Lưu để đăng sau")
+                    Text(store.posts.isEmpty ? "Soạn bài mới rồi chọn Lưu để đăng sau" : "Chọn bộ lọc khác để xem tất cả bài")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(palette.textMuted)
                 }
@@ -1259,7 +1936,7 @@ private struct PreparedPostsView: View {
             } else {
                 ScrollView {
                     VStack(spacing: 8) {
-                        ForEach(store.posts) { post in
+                        ForEach(filteredPosts) { post in
                             preparedPostCard(post)
                         }
                     }
@@ -1289,62 +1966,177 @@ private struct PreparedPostsView: View {
             }
         }
         .padding(24)
-        .frame(width: 600, height: 560)
+        .frame(width: 650, height: 590)
         .background(palette.background)
         .sheet(item: $previewPost) { post in
-            PreparedPostPreviewView(post: post, store: store) {
-                dismiss()
+            PreparedPostPreviewView(
+                post: post,
+                store: store,
+                onEdit: {
+                    editingPost = post
+                },
+                onPostStarted: {
+                    dismiss()
+                }
+            )
+        }
+        .sheet(item: $editingPost) { post in
+            PostComposerView(
+                projectURL: projectURL,
+                preparedPostStore: store,
+                editingPost: post
+            )
+        }
+        .alert("Xóa bài này?", isPresented: Binding(
+            get: { postPendingDelete != nil },
+            set: { if !$0 { postPendingDelete = nil } }
+        )) {
+            Button("Hủy", role: .cancel) { postPendingDelete = nil }
+            Button("Xóa", role: .destructive) {
+                if let target = postPendingDelete {
+                    store.delete(target)
+                }
+                postPendingDelete = nil
             }
+        } message: {
+            Text("Bài viết và các file media không còn dùng ở bài nào khác sẽ bị xóa khỏi Posting Drafts.")
         }
     }
 
-    private func preparedPostCard(_ post: PreparedPost) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Button { previewPost = post } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(post.preview)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
-                        .lineLimit(2)
-                    Text(post.networks.joined(separator: " · "))
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(palette.textSecondary)
-                    Text("\(post.mediaPaths.count) file · \(post.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.system(size: 12, weight: .regular))
+    private var filterBar: some View {
+        HStack(spacing: 6) {
+            ForEach(PostStatusFilter.allCases) { filter in
+                let count = filter.status.map { status in
+                    store.posts.filter { $0.resolvedStatus == status }.count
+                } ?? store.posts.count
+                let isSelected = selectedFilter == filter
+                Button {
+                    withAnimation(StudioMotion.interaction) {
+                        selectedFilter = filter
+                    }
+                } label: {
+                    Text("\(filter.rawValue) (\(count))")
+                        .font(.system(size: 12, weight: .medium))
                         .monospacedDigit()
-                        .foregroundStyle(palette.textMuted)
+                        .foregroundStyle(isSelected ? palette.card : palette.textSecondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(isSelected ? palette.textPrimary : palette.card,
+                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay {
+                            if !isSelected {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: 1)
+                            }
+                        }
+                }
+                .buttonStyle(StudioPressButtonStyle())
+            }
+            Spacer()
+        }
+    }
+
+    private func statusBadge(for status: PostStatus) -> some View {
+        let color: Color = switch status {
+        case .draft: palette.textSecondary
+        case .sent: palette.accent
+        case .posted: palette.positive
+        }
+        return Text(status.rawValue)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.12), in: Capsule())
+    }
+
+    private func preparedPostCard(_ post: PreparedPost) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Button { previewPost = post } label: {
+                HStack(alignment: .center, spacing: 12) {
+                    if let firstPath = post.mediaPaths.first {
+                        MediaThumbnailView(url: URL(fileURLWithPath: firstPath), size: 44, palette: palette)
+                    } else {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(palette.raised)
+                            .frame(width: 44, height: 44)
+                            .overlay {
+                                Image(systemName: "doc.text")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(palette.textMuted)
+                            }
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(post.preview)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(palette.textPrimary)
+                                .lineLimit(1)
+                            statusBadge(for: post.resolvedStatus)
+                        }
+                        Text(post.networks.joined(separator: " · "))
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                        Text("\(post.mediaPaths.count) file · \(post.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.system(size: 11, weight: .regular))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.textMuted)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Spacer(minLength: 8)
-            Menu {
-                ForEach(AuditProvider.allCases) { provider in
-                    Button("Đăng bằng \(provider.rawValue)") {
-                        if store.open(post,
-                                      using: provider,
-                                      fallbackPortfolioCodebasePath: portfolioCodebasePath,
-                                      fallbackPortfolioRepoURL: portfolioRepoURL) {
-                            dismiss()
+
+            HStack(spacing: 6) {
+                Menu {
+                    Button("Xem trước") { previewPost = post }
+                    Button("Sửa bài") { editingPost = post }
+                    Button("Nhân bản") { store.duplicate(post) }
+                    Divider()
+                    if post.resolvedStatus != .posted {
+                        Button("Đánh dấu Đã đăng") { store.setStatus(post, to: .posted) }
+                    }
+                    if post.resolvedStatus != .draft {
+                        Button("Đưa về Nháp") { store.setStatus(post, to: .draft) }
+                    }
+                    Divider()
+                    Button("Xóa", role: .destructive) { postPendingDelete = post }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(width: 30, height: 32)
+                        .background(palette.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: 1)
                         }
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Sửa, nhân bản hoặc xóa bài")
+
+                AgentSplitButton(
+                    titleBuilder: { "Đăng (\($0.rawValue))" },
+                    systemImage: "paperplane",
+                    style: .primary,
+                    palette: palette
+                ) { provider in
+                    preferredAgent = provider
+                    if store.open(post,
+                                  using: provider,
+                                  fallbackPortfolioCodebasePath: portfolioCodebasePath,
+                                  fallbackPortfolioRepoURL: portfolioRepoURL) {
+                        dismiss()
                     }
                 }
-            } label: {
-                StudioButtonLabel(
-                    title: "Đăng bài",
-                    systemImage: "paperplane",
-                    foreground: palette.card,
-                    background: palette.textPrimary,
-                    border: nil,
-                    showsMenuChevron: true
-                )
             }
-            .menuStyle(.button)
-            .buttonStyle(StudioPressButtonStyle())
-            .fixedSize()
         }
-        .padding(16)
+        .padding(14)
         .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -1356,22 +2148,27 @@ private struct PreparedPostsView: View {
 private struct PreparedPostPreviewView: View {
     let post: PreparedPost
     @ObservedObject var store: PreparedPostStore
+    let onEdit: () -> Void
     let onPostStarted: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("preferredAgent") private var preferredAgent: AuditProvider = .codex
     @AppStorage("portfolioCodebasePath") private var portfolioCodebasePath = ""
     @AppStorage("portfolioRepoURL") private var portfolioRepoURL = Network.defaultPortfolioRepoURL
     private let mediaColumns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     private var palette: StudioPalette { StudioPalette(colorScheme: colorScheme) }
+    private var currentPost: PreparedPost {
+        store.posts.first(where: { $0.id == post.id }) ?? post
+    }
     private var resolvedPortfolioCodebasePath: String? {
-        [post.portfolioCodebasePath, portfolioCodebasePath]
+        [currentPost.portfolioCodebasePath, portfolioCodebasePath]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty }
     }
     private var resolvedPortfolioRepoURL: String {
-        let candidate = [post.portfolioRepoURL, portfolioRepoURL]
+        let candidate = [currentPost.portfolioRepoURL, portfolioRepoURL]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty }
         return Network.resolvedPortfolioRepoURL(candidate)
@@ -1379,13 +2176,22 @@ private struct PreparedPostPreviewView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Xem trước bài đăng")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(palette.textPrimary)
-                Text(post.networks.joined(separator: " · "))
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(palette.textSecondary)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Xem trước bài đăng")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+                    Text(currentPost.networks.joined(separator: " · "))
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(palette.textSecondary)
+                }
+                Spacer()
+                Text(currentPost.resolvedStatus.rawValue)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(currentPost.resolvedStatus == .posted ? palette.positive : palette.accent)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(palette.raised, in: Capsule())
             }
 
             ScrollView {
@@ -1394,8 +2200,8 @@ private struct PreparedPostPreviewView: View {
                         Text("Caption")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
-                        let trimmed = post.caption.trimmingCharacters(in: .whitespacesAndNewlines)
-                        Text(trimmed.isEmpty ? "Không có caption · AI sẽ tự viết nội dung từ ảnh dự án" : post.caption)
+                        let trimmed = currentPost.caption.trimmingCharacters(in: .whitespacesAndNewlines)
+                        Text(trimmed.isEmpty ? "Không có caption · AI sẽ tự viết nội dung từ ảnh dự án" : currentPost.caption)
                             .font(.system(size: 14, weight: .regular))
                             .foregroundStyle(trimmed.isEmpty ? palette.textMuted : palette.textPrimary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1408,49 +2214,28 @@ private struct PreparedPostPreviewView: View {
                             }
                     }
 
-                    if post.networks.contains(Network.portfolio.rawValue) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Thư mục codebase Portfolio")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                            Text(resolvedPortfolioCodebasePath ?? "Chưa chọn thư mục codebase")
-                                .font(.system(size: 13, weight: .regular))
-                                .foregroundStyle(resolvedPortfolioCodebasePath == nil ? palette.textMuted : palette.textPrimary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .textSelection(.enabled)
-                                .padding(12)
-                                .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(palette.hairline, lineWidth: 1)
-                                }
+                    if currentPost.networks.contains(Network.portfolio.rawValue) {
+                        if let title = currentPost.portfolioProjectTitle, !title.isEmpty {
+                            infoBlock(label: "Tên dự án Portfolio", value: title)
                         }
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Repo GitHub Portfolio")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                            Text(resolvedPortfolioRepoURL)
-                                .font(.system(size: 13, weight: .regular))
-                                .foregroundStyle(palette.textPrimary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .textSelection(.enabled)
-                                .padding(12)
-                                .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(palette.hairline, lineWidth: 1)
-                                }
+                        if let category = currentPost.portfolioCategory, !category.isEmpty {
+                            infoBlock(label: "Danh mục Portfolio", value: category)
                         }
+                        infoBlock(
+                            label: "Thư mục codebase Portfolio",
+                            value: resolvedPortfolioCodebasePath ?? "Chưa chọn thư mục codebase",
+                            isMuted: resolvedPortfolioCodebasePath == nil
+                        )
+                        infoBlock(label: "Repo GitHub Portfolio", value: resolvedPortfolioRepoURL)
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Hình và video · \(post.mediaPaths.count)")
+                        Text("Hình và video · \(currentPost.mediaPaths.count)")
                             .font(.system(size: 13, weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(palette.textSecondary)
                         LazyVGrid(columns: mediaColumns, alignment: .leading, spacing: 12) {
-                            ForEach(Array(post.mediaPaths.enumerated()), id: \.offset) { _, path in
+                            ForEach(Array(currentPost.mediaPaths.enumerated()), id: \.offset) { _, path in
                                 PreparedMediaPreview(url: URL(fileURLWithPath: path), palette: palette)
                             }
                         }
@@ -1464,10 +2249,10 @@ private struct PreparedPostPreviewView: View {
                     .foregroundStyle(palette.negative)
             }
 
-            HStack {
+            HStack(spacing: 8) {
                 Button("Quay lại") { dismiss() }
                     .buttonStyle(StudioPressButtonStyle())
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 14)
                     .frame(height: 32)
                     .background(palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay {
@@ -1476,37 +2261,76 @@ private struct PreparedPostPreviewView: View {
                     }
                     .foregroundStyle(palette.textPrimary)
                     .font(.system(size: 13, weight: .medium))
-                Spacer()
-                Menu {
-                    ForEach(AuditProvider.allCases) { provider in
-                        Button("Đăng bằng \(provider.rawValue)") {
-                            if store.open(post,
-                                          using: provider,
-                                          fallbackPortfolioCodebasePath: portfolioCodebasePath,
-                                          fallbackPortfolioRepoURL: portfolioRepoURL) {
-                                dismiss()
-                                onPostStarted()
-                            }
-                        }
-                    }
+
+                Button {
+                    dismiss()
+                    DispatchQueue.main.async { onEdit() }
                 } label: {
                     StudioButtonLabel(
-                        title: "Đăng bài",
-                        systemImage: "paperplane",
-                        foreground: palette.card,
-                        background: palette.textPrimary,
-                        border: nil,
-                        showsMenuChevron: true
+                        title: "Sửa",
+                        systemImage: "pencil",
+                        foreground: palette.textPrimary,
+                        background: palette.card,
+                        border: palette.hairline
                     )
                 }
-                .menuStyle(.button)
                 .buttonStyle(StudioPressButtonStyle())
-                .fixedSize()
+
+                Button {
+                    let nextStatus: PostStatus = currentPost.resolvedStatus == .posted ? .draft : .posted
+                    store.setStatus(currentPost, to: nextStatus)
+                } label: {
+                    StudioButtonLabel(
+                        title: currentPost.resolvedStatus == .posted ? "Đưa về Nháp" : "Đã đăng",
+                        systemImage: currentPost.resolvedStatus == .posted ? "arrow.uturn.backward" : "checkmark",
+                        foreground: palette.textPrimary,
+                        background: palette.card,
+                        border: palette.hairline
+                    )
+                }
+                .buttonStyle(StudioPressButtonStyle())
+
+                Spacer()
+
+                AgentSplitButton(
+                    titleBuilder: { "Đăng bằng \($0.rawValue)" },
+                    systemImage: "paperplane",
+                    style: .primary,
+                    palette: palette
+                ) { provider in
+                    preferredAgent = provider
+                    if store.open(currentPost,
+                                  using: provider,
+                                  fallbackPortfolioCodebasePath: portfolioCodebasePath,
+                                  fallbackPortfolioRepoURL: portfolioRepoURL) {
+                        dismiss()
+                        onPostStarted()
+                    }
+                }
             }
         }
         .padding(24)
-        .frame(width: 600, height: 620)
+        .frame(width: 620, height: 640)
         .background(palette.background)
+    }
+
+    private func infoBlock(label: String, value: String, isMuted: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+            Text(value)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(isMuted ? palette.textMuted : palette.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+                .padding(12)
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 1)
+                }
+        }
     }
 }
 
@@ -1515,10 +2339,7 @@ private struct PreparedMediaPreview: View {
     let palette: StudioPalette
     @State private var videoThumbnail: NSImage?
 
-    private var isVideo: Bool {
-        let type = UTType(filenameExtension: url.pathExtension)
-        return type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true
-    }
+    private var isVideo: Bool { MediaFileHelper.isVideo(url) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1580,36 +2401,182 @@ private struct PreparedMediaPreview: View {
     }
 }
 
+private struct ComposerMediaReorderDropDelegate: DropDelegate {
+    let targetURL: URL
+    @Binding var mediaURLs: [URL]
+    @Binding var draggingURL: URL?
+    let onExternalDrop: ([NSItemProvider]) -> Bool
+
+    func dropEntered(info: DropInfo) {
+        guard let draggingURL, draggingURL != targetURL,
+              let fromIndex = mediaURLs.firstIndex(of: draggingURL),
+              let toIndex = mediaURLs.firstIndex(of: targetURL) else { return }
+        withAnimation(StudioMotion.interaction) {
+            mediaURLs.move(fromOffsets: IndexSet(integer: fromIndex), toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: draggingURL != nil ? .move : .copy)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        if draggingURL != nil {
+            draggingURL = nil
+            return true
+        }
+        let providers = info.itemProviders(for: [UTType.fileURL])
+        guard !providers.isEmpty else { return false }
+        return onExternalDrop(providers)
+    }
+}
+
 private struct PostComposerView: View {
     let projectURL: URL
     @ObservedObject var preparedPostStore: PreparedPostStore
+    let editingPost: PreparedPost?
+    let initialMediaURLs: [URL]
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("preferredAgent") private var preferredAgent: AuditProvider = .codex
     @AppStorage("portfolioCodebasePath") private var portfolioCodebasePath = ""
     @AppStorage("portfolioRepoURL") private var portfolioRepoURL = Network.defaultPortfolioRepoURL
-    @State private var caption = ""
-    @State private var mediaURLs: [URL] = []
-    @State private var selectedNetworks = Set(Network.socialCases.filter { $0 != .tiktok })
+    @State private var caption: String
+    @State private var mediaURLs: [URL]
+    @State private var selectedNetworks: Set<Network>
+    @State private var portfolioProjectTitle: String
+    @State private var portfolioCategory: PortfolioCategory
+    @State private var recentCodebases: [String] = ComposerDefaults.loadRecentCodebases()
+    @State private var snippets: [String] = ComposerDefaults.loadSnippets()
+    @State private var newSnippetText = ""
+    @State private var showingSnippetPopover = false
     @State private var showingImporter = false
     @State private var isDropTargeted = false
+    @State private var draggingMediaURL: URL?
+    @State private var smartHintMessage: String?
     @State private var errorMessage: String?
+    @State private var hasAppearedForDraftSync = false
+
+    init(projectURL: URL,
+         preparedPostStore: PreparedPostStore,
+         editingPost: PreparedPost? = nil,
+         initialMediaURLs: [URL] = []) {
+        self.projectURL = projectURL
+        self.preparedPostStore = preparedPostStore
+        self.editingPost = editingPost
+        self.initialMediaURLs = initialMediaURLs
+
+        if let editingPost {
+            _caption = State(initialValue: editingPost.caption)
+            _mediaURLs = State(initialValue: editingPost.mediaPaths.map { URL(fileURLWithPath: $0) })
+            let restoredNetworks = Set(editingPost.networks.compactMap(Network.init(rawValue:)))
+            _selectedNetworks = State(initialValue: restoredNetworks.isEmpty ? Set(Network.socialCases.filter { $0 != .tiktok }) : restoredNetworks)
+            _portfolioProjectTitle = State(initialValue: editingPost.portfolioProjectTitle ?? "")
+            let parsedCategory = editingPost.portfolioCategory.flatMap(PortfolioCategory.init(rawValue:)) ?? .auto
+            _portfolioCategory = State(initialValue: parsedCategory)
+        } else if !initialMediaURLs.isEmpty {
+            _caption = State(initialValue: "")
+            _mediaURLs = State(initialValue: initialMediaURLs)
+            var defaults = Set(Network.socialCases.filter { $0 != .tiktok })
+            if initialMediaURLs.contains(where: MediaFileHelper.isVideo) {
+                defaults.insert(.tiktok)
+            }
+            _selectedNetworks = State(initialValue: defaults)
+            _portfolioProjectTitle = State(initialValue: "")
+            _portfolioCategory = State(initialValue: .auto)
+        } else if let draft = ComposerDefaults.loadDraftSnapshot() {
+            _caption = State(initialValue: draft.caption)
+            let validURLs = draft.mediaPaths
+                .filter { FileManager.default.fileExists(atPath: $0) }
+                .map { URL(fileURLWithPath: $0) }
+            _mediaURLs = State(initialValue: validURLs)
+            let restoredNetworks = Set(draft.networkRawValues.compactMap(Network.init(rawValue:)))
+            _selectedNetworks = State(initialValue: restoredNetworks.isEmpty ? Set(Network.socialCases.filter { $0 != .tiktok }) : restoredNetworks)
+            _portfolioProjectTitle = State(initialValue: draft.portfolioProjectTitle)
+            _portfolioCategory = State(initialValue: PortfolioCategory(rawValue: draft.portfolioCategoryRaw) ?? .auto)
+        } else {
+            _caption = State(initialValue: "")
+            _mediaURLs = State(initialValue: [])
+            _selectedNetworks = State(initialValue: Set(Network.socialCases.filter { $0 != .tiktok }))
+            _portfolioProjectTitle = State(initialValue: "")
+            _portfolioCategory = State(initialValue: .auto)
+        }
+    }
 
     private var palette: StudioPalette { StudioPalette(colorScheme: colorScheme) }
+    private var isCreatingNewPost: Bool { editingPost == nil }
+    private var hasUnsavedDraftContent: Bool {
+        !mediaURLs.isEmpty || !trimmedCaption.isEmpty || !portfolioProjectTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Soạn bài đăng")
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(palette.textPrimary)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center) {
+                Text(editingPost == nil ? "Soạn bài đăng" : "Sửa bài đã soạn")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
+                Spacer()
+                if isCreatingNewPost && hasUnsavedDraftContent {
+                    Button {
+                        clearTempDraft()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 11, weight: .medium))
+                            Text("Xóa nháp")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundStyle(palette.textSecondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(palette.card, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: 1)
+                        }
+                    }
+                    .buttonStyle(StudioPressButtonStyle())
+                    .help("Làm trống form và xóa nháp đang lưu tạm")
+                }
+            }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Hình và video")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
+                        HStack(alignment: .center) {
+                            Text("Hình và video")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(palette.textSecondary)
+                            Spacer()
+                            Button {
+                                pasteFromClipboard()
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "doc.on.clipboard")
+                                        .font(.system(size: 11, weight: .medium))
+                                    Text("Dán ảnh (⌘⇧V)")
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundStyle(palette.textSecondary)
+                                .padding(.horizontal, 8)
+                                .frame(height: 24)
+                                .background(palette.card, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(palette.hairline, lineWidth: 1)
+                                }
+                            }
+                            .buttonStyle(StudioPressButtonStyle())
+                            .keyboardShortcut("v", modifiers: [.command, .shift])
+                            .help("Dán ảnh chụp màn hình hoặc file media vừa copy")
+                        }
                         mediaDropArea
+                        if let smartHintMessage {
+                            Text(smartHintMessage)
+                                .font(.system(size: 11, weight: .regular))
+                                .foregroundStyle(palette.accent)
+                        }
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
@@ -1627,12 +2594,14 @@ private struct PostComposerView: View {
                             .font(.system(size: 14, weight: .regular))
                             .scrollContentBackground(.hidden)
                             .padding(8)
-                            .frame(height: 108)
+                            .frame(height: 102)
                             .background(palette.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .strokeBorder(palette.hairline, lineWidth: 1)
                             }
+
+                        snippetBar
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
@@ -1651,6 +2620,11 @@ private struct PostComposerView: View {
                                 .toggleStyle(.checkbox)
                                 .font(.system(size: 13, weight: .regular))
                             }
+                        }
+                        if let mismatchNotice {
+                            Text(mismatchNotice)
+                                .font(.system(size: 11, weight: .regular))
+                                .foregroundStyle(palette.accent)
                         }
                     }
 
@@ -1683,19 +2657,10 @@ private struct PostComposerView: View {
                     .font(.system(size: 13, weight: .medium))
                 Spacer()
                 Button {
-                    let networks = Network.allCases.filter { selectedNetworks.contains($0) }
-                    let savedCodebasePath = isPortfolioSelected && hasValidPortfolioFolder ? trimmedPortfolioCodebasePath : nil
-                    let savedRepoURL = isPortfolioSelected ? resolvedPortfolioRepoURL : nil
-                    if preparedPostStore.save(caption: caption,
-                                              networks: networks,
-                                              mediaURLs: mediaURLs,
-                                              portfolioCodebasePath: savedCodebasePath,
-                                              portfolioRepoURL: savedRepoURL) {
-                        dismiss()
-                    }
+                    saveDraftAndClose()
                 } label: {
                     StudioButtonLabel(
-                        title: "Lưu để đăng sau",
+                        title: editingPost == nil ? "Lưu để đăng sau" : "Lưu thay đổi",
                         systemImage: "bookmark",
                         foreground: palette.textPrimary,
                         background: palette.card,
@@ -1706,33 +2671,191 @@ private struct PostComposerView: View {
                 .opacity(canSaveDraft ? 1 : 0.45)
                 .disabled(!canSaveDraft)
 
-                Menu {
-                    ForEach(AuditProvider.allCases) { provider in
-                        Button(provider.rawValue) { openAgent(provider) }
-                    }
-                } label: {
-                    StudioButtonLabel(
-                        title: "Mở chat",
-                        systemImage: "paperplane",
-                        foreground: palette.card,
-                        background: palette.textPrimary,
-                        border: nil,
-                        showsMenuChevron: true
-                    )
+                AgentSplitButton(
+                    titleBuilder: { "Mở \($0.rawValue)" },
+                    systemImage: "paperplane",
+                    style: .primary,
+                    palette: palette,
+                    isDisabled: !canOpenChat
+                ) { provider in
+                    preferredAgent = provider
+                    openAgent(provider)
                 }
-                .menuStyle(.button)
-                .buttonStyle(StudioPressButtonStyle())
-                .fixedSize()
-                .opacity(canOpenChat ? 1 : 0.45)
-                .disabled(!canOpenChat)
             }
         }
         .padding(24)
-        .frame(width: 560, height: 690)
+        .frame(width: 580, height: 730)
         .background(palette.background)
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.image, .movie], allowsMultipleSelection: true) { result in
             importMedia(result)
         }
+        .onAppear {
+            if let editingPost, let path = editingPost.portfolioCodebasePath, !path.isEmpty {
+                portfolioCodebasePath = path
+            }
+            if let editingPost, let repo = editingPost.portfolioRepoURL, !repo.isEmpty {
+                portfolioRepoURL = repo
+            }
+            if hasValidPortfolioFolder {
+                ComposerDefaults.recordRecentCodebase(trimmedPortfolioCodebasePath)
+                recentCodebases = ComposerDefaults.loadRecentCodebases()
+            }
+        }
+        .task(id: currentDraftSignature) {
+            guard hasAppearedForDraftSync else {
+                hasAppearedForDraftSync = true
+                return
+            }
+            persistDraftIfCreating()
+        }
+    }
+
+    private var currentDraftSignature: String {
+        let netKey = Network.allCases.filter { selectedNetworks.contains($0) }.map(\.rawValue).joined(separator: ",")
+        let mediaKey = mediaURLs.map(\.path).joined(separator: "|")
+        return "\(caption)\u{0}\(netKey)\u{0}\(mediaKey)\u{0}\(portfolioProjectTitle)\u{0}\(portfolioCategory.rawValue)"
+    }
+
+    private var snippetBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(snippets, id: \.self) { snippet in
+                    Button {
+                        appendSnippet(snippet)
+                    } label: {
+                        Text(snippet)
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(palette.textSecondary)
+                            .padding(.horizontal, 8)
+                            .frame(height: 24)
+                            .background(palette.card, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(palette.hairline, lineWidth: 1)
+                            }
+                    }
+                    .buttonStyle(StudioPressButtonStyle())
+                    .help("Bấm để chèn vào cuối caption")
+                }
+
+                Button {
+                    showingSnippetPopover.toggle()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 10, weight: .medium))
+                        Text("Mẫu")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(palette.textMuted)
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
+                    .background(palette.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(StudioPressButtonStyle())
+                .popover(isPresented: $showingSnippetPopover, arrowEdge: .bottom) {
+                    snippetEditorPopover
+                }
+            }
+        }
+    }
+
+    private var snippetEditorPopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Quản lý hashtag / CTA nhanh")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
+
+            HStack(spacing: 6) {
+                TextField("Ví dụ: #hoiestdesign", text: $newSnippetText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: 1)
+                    }
+                    .onSubmit { addNewSnippet() }
+
+                Button("Thêm") { addNewSnippet() }
+                    .buttonStyle(StudioPressButtonStyle())
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(palette.textPrimary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .foregroundStyle(palette.card)
+                    .font(.system(size: 12, weight: .medium))
+                    .disabled(newSnippetText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            VStack(spacing: 4) {
+                ForEach(snippets, id: \.self) { snippet in
+                    HStack {
+                        Text(snippet)
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                        Button {
+                            snippets.removeAll { $0 == snippet }
+                            ComposerDefaults.saveSnippets(snippets)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(palette.textMuted)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+            }
+
+            Button("Khôi phục mặc định") {
+                snippets = ComposerDefaults.defaultSnippets
+                ComposerDefaults.saveSnippets(snippets)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(palette.textMuted)
+        }
+        .padding(14)
+        .frame(width: 280)
+        .background(palette.background)
+    }
+
+    private func addNewSnippet() {
+        let trimmed = newSnippetText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !snippets.contains(trimmed) else { return }
+        snippets.append(trimmed)
+        ComposerDefaults.saveSnippets(snippets)
+        newSnippetText = ""
+    }
+
+    private func appendSnippet(_ snippet: String) {
+        if caption.isEmpty {
+            caption = snippet
+        } else if caption.last?.isWhitespace == true || caption.last?.isNewline == true {
+            caption += snippet
+        } else {
+            caption += " " + snippet
+        }
+    }
+
+    private var mismatchNotice: String? {
+        guard !mediaURLs.isEmpty else { return nil }
+        let hasVideo = mediaURLs.contains(where: MediaFileHelper.isVideo)
+        let hasImage = mediaURLs.contains(where: { !MediaFileHelper.isVideo($0) })
+        if selectedNetworks.contains(.tiktok) && !hasVideo {
+            return "Gợi ý: TikTok cần có ít nhất 1 video."
+        }
+        let imageSocialSelected = selectedNetworks.contains { $0 != .tiktok && $0 != .portfolio }
+        if imageSocialSelected && !hasImage && hasVideo {
+            return "Gợi ý: Facebook/Instagram/Threads/Behance cần ảnh (video chỉ dùng cho TikTok)."
+        }
+        return nil
     }
 
     private var isPortfolioSelected: Bool {
@@ -1770,10 +2893,56 @@ private struct PostComposerView: View {
 
             if isPortfolioSelected {
                 VStack(alignment: .leading, spacing: 6) {
+                    Text("Tên dự án (tùy chọn)")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                    TextField("Để trống để AI tự đặt tên từ hình ảnh", text: $portfolioProjectTitle)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(palette.textPrimary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(palette.background, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: 1)
+                        }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Danh mục")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                    HStack(spacing: 6) {
+                        ForEach(PortfolioCategory.allCases) { category in
+                            let isSelected = portfolioCategory == category
+                            Button {
+                                portfolioCategory = category
+                            } label: {
+                                Text(category.rawValue)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(isSelected ? palette.card : palette.textSecondary)
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 24)
+                                    .background(isSelected ? palette.textPrimary : palette.background,
+                                                in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .overlay {
+                                        if !isSelected {
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .strokeBorder(palette.hairline, lineWidth: 1)
+                                        }
+                                    }
+                            }
+                            .buttonStyle(StudioPressButtonStyle())
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
                     Text("Thư mục codebase website")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         Image(systemName: "folder")
                             .font(.system(size: 13, weight: .regular))
                             .foregroundStyle(hasValidPortfolioFolder ? palette.textSecondary : palette.textMuted)
@@ -1783,6 +2952,35 @@ private struct PostComposerView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if !recentCodebases.isEmpty {
+                            Menu {
+                                ForEach(recentCodebases, id: \.self) { path in
+                                    Button(URL(fileURLWithPath: path).lastPathComponent + " · " + path) {
+                                        portfolioCodebasePath = path
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .font(.system(size: 11, weight: .medium))
+                                    Text("Gần đây")
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundStyle(palette.textSecondary)
+                                .padding(.horizontal, 8)
+                                .frame(height: 26)
+                                .background(palette.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(palette.hairline, lineWidth: 1)
+                                }
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                        }
+
                         Button(trimmedPortfolioCodebasePath.isEmpty ? "Chọn thư mục..." : "Đổi thư mục") {
                             choosePortfolioCodebaseFolder()
                         }
@@ -1810,7 +3008,7 @@ private struct PostComposerView: View {
                             .font(.system(size: 11, weight: .regular))
                             .foregroundStyle(palette.negative)
                     } else if trimmedPortfolioCodebasePath.isEmpty {
-                        Text("Chọn thư mục chứa mã nguồn website (ví dụ: hoiest-main) để Codex thêm dự án trực tiếp.")
+                        Text("Chọn thư mục chứa mã nguồn website (ví dụ: hoiest-main) để AI thêm dự án trực tiếp.")
                             .font(.system(size: 11, weight: .regular))
                             .foregroundStyle(palette.textMuted)
                     }
@@ -1893,6 +3091,8 @@ private struct PostComposerView: View {
         }
         if panel.runModal() == .OK, let selectedURL = panel.url {
             portfolioCodebasePath = selectedURL.path
+            ComposerDefaults.recordRecentCodebase(selectedURL.path)
+            recentCodebases = ComposerDefaults.loadRecentCodebases()
         }
     }
 
@@ -1904,10 +3104,10 @@ private struct PostComposerView: View {
                         Image(systemName: "arrow.down.doc")
                             .font(.system(size: 20, weight: .regular))
                             .foregroundStyle(palette.textSecondary)
-                        Text("Kéo thả hoặc nhấn để chọn hình và video")
+                        Text("Kéo thả, nhấn để chọn hoặc dán ảnh (⌘⇧V)")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(palette.textPrimary)
-                        Text("Lưu trong thư mục Posting Drafts")
+                        Text("Lưu trong thư mục Posting Drafts · kéo để sắp xếp thứ tự")
                             .font(.system(size: 12, weight: .regular))
                             .foregroundStyle(palette.textMuted)
                     }
@@ -1927,15 +3127,20 @@ private struct PostComposerView: View {
                 ScrollView {
                     VStack(spacing: 4) {
                         ForEach(mediaURLs, id: \.self) { url in
-                            HStack(spacing: 8) {
-                                Image(systemName: isVideo(url) ? "video" : "photo")
-                                    .font(.system(size: 13, weight: .regular))
-                                    .foregroundStyle(palette.textSecondary)
-                                    .frame(width: 16, height: 16)
-                                Text(url.lastPathComponent)
-                                    .font(.system(size: 13, weight: .regular))
-                                    .foregroundStyle(palette.textPrimary)
-                                    .lineLimit(1)
+                            HStack(spacing: 10) {
+                                Image(systemName: "line.3.horizontal")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(palette.textMuted)
+                                MediaThumbnailView(url: url, size: 36, palette: palette)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(url.lastPathComponent)
+                                        .font(.system(size: 13, weight: .regular))
+                                        .foregroundStyle(palette.textPrimary)
+                                        .lineLimit(1)
+                                    Text(MediaFileHelper.isVideo(url) ? "Video · TikTok" : "Hình ảnh")
+                                        .font(.system(size: 10, weight: .regular))
+                                        .foregroundStyle(palette.textMuted)
+                                }
                                 Spacer(minLength: 0)
                                 Button {
                                     mediaURLs.removeAll { $0 == url }
@@ -1943,20 +3148,36 @@ private struct PostComposerView: View {
                                     Image(systemName: "xmark")
                                         .font(.system(size: 11, weight: .medium))
                                         .foregroundStyle(palette.textMuted)
-                                        .frame(width: 20, height: 20)
+                                        .frame(width: 22, height: 22)
                                 }
                                 .buttonStyle(.plain)
                                 .help("Bỏ khỏi bài")
                             }
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(draggingMediaURL == url ? palette.raised : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .contentShape(Rectangle())
+                            .onDrag {
+                                draggingMediaURL = url
+                                return NSItemProvider(object: url.path as NSString)
+                            }
+                            .onDrop(
+                                of: [UTType.text, UTType.fileURL],
+                                delegate: ComposerMediaReorderDropDelegate(
+                                    targetURL: url,
+                                    mediaURLs: $mediaURLs,
+                                    draggingURL: $draggingMediaURL,
+                                    onExternalDrop: acceptDrop
+                                )
+                            )
                         }
 
                         Button { showingImporter = true } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "plus")
                                     .font(.system(size: 11, weight: .medium))
-                                Text("Nhấn hoặc kéo thả để thêm file")
+                                Text("Nhấn, kéo thả hoặc ⌘⇧V để thêm file")
                                     .font(.system(size: 12, weight: .regular))
                             }
                             .foregroundStyle(palette.textMuted)
@@ -1967,12 +3188,12 @@ private struct PostComposerView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    .padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
                     .contentShape(Rectangle())
                     .onTapGesture { showingImporter = true }
                 }
-                .frame(maxWidth: .infinity, minHeight: 96, maxHeight: 128)
+                .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 164)
                 .background(isDropTargeted ? palette.raised : palette.card,
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay {
@@ -1984,15 +3205,33 @@ private struct PostComposerView: View {
         }
     }
 
+    private func appendMedia(_ newURLs: [URL]) {
+        guard !newURLs.isEmpty else { return }
+        let hadVideo = mediaURLs.contains(where: MediaFileHelper.isVideo)
+        mediaURLs.append(contentsOf: newURLs)
+        if !hadVideo && newURLs.contains(where: MediaFileHelper.isVideo) && !selectedNetworks.contains(.tiktok) {
+            selectedNetworks.insert(.tiktok)
+            smartHintMessage = "Đã tự bật TikTok vì bài có video."
+        }
+        errorMessage = nil
+    }
+
     private func importMedia(_ result: Result<[URL], Error>) {
         do {
             let sources = try result.get()
-            for source in sources {
-                mediaURLs.append(try copyMedia(from: source))
-            }
-            errorMessage = nil
+            let copied = try sources.map { try MediaFileHelper.copyMedia(from: $0, to: projectURL) }
+            appendMedia(copied)
         } catch {
             errorMessage = "Không thể lưu media: \(error.localizedDescription)"
+        }
+    }
+
+    private func pasteFromClipboard() {
+        do {
+            let pasted = try MediaFileHelper.pasteMediaFromClipboard(to: projectURL)
+            appendMedia(pasted)
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -2014,7 +3253,8 @@ private struct PostComposerView: View {
                 guard let source else { return }
                 DispatchQueue.main.async {
                     do {
-                        mediaURLs.append(try copyMedia(from: source))
+                        let copied = try MediaFileHelper.copyMedia(from: source, to: projectURL)
+                        appendMedia([copied])
                     } catch {
                         errorMessage = "Không thể lưu media: \(error.localizedDescription)"
                     }
@@ -2024,24 +3264,54 @@ private struct PostComposerView: View {
         return true
     }
 
-    private func copyMedia(from source: URL) throws -> URL {
-        let mediaType = UTType(filenameExtension: source.pathExtension)
-        guard mediaType?.conforms(to: .image) == true || mediaType?.conforms(to: .movie) == true || mediaType?.conforms(to: .video) == true else {
-            throw NSError(domain: "PostestMedia", code: 1, userInfo: [NSLocalizedDescriptionKey: "Chỉ nhận file hình ảnh và video."])
+    private func persistDraftIfCreating() {
+        guard isCreatingNewPost else { return }
+        if !hasUnsavedDraftContent && selectedNetworks == Set(Network.socialCases.filter { $0 != .tiktok }) {
+            ComposerDefaults.clearDraftSnapshot()
+            return
         }
-        let hasScope = source.startAccessingSecurityScopedResource()
-        defer { if hasScope { source.stopAccessingSecurityScopedResource() } }
-        let draftsFolder = projectURL.appendingPathComponent("Posting Drafts", isDirectory: true)
-        try FileManager.default.createDirectory(at: draftsFolder, withIntermediateDirectories: true)
-        let ext = source.pathExtension.isEmpty ? (mediaType?.preferredFilenameExtension ?? "png") : source.pathExtension
-        let destination = draftsFolder.appendingPathComponent("post-\(UUID().uuidString).\(ext)")
-        try FileManager.default.copyItem(at: source, to: destination)
-        return destination
+        let snapshot = ComposerDraftSnapshot(
+            caption: caption,
+            networkRawValues: Network.allCases.filter { selectedNetworks.contains($0) }.map(\.rawValue),
+            mediaPaths: mediaURLs.map(\.path),
+            portfolioProjectTitle: portfolioProjectTitle,
+            portfolioCategoryRaw: portfolioCategory.rawValue
+        )
+        ComposerDefaults.saveDraftSnapshot(snapshot)
     }
 
-    private func isVideo(_ url: URL) -> Bool {
-        let type = UTType(filenameExtension: url.pathExtension)
-        return type?.conforms(to: .movie) == true || type?.conforms(to: .video) == true
+    private func clearTempDraft() {
+        caption = ""
+        mediaURLs = []
+        selectedNetworks = Set(Network.socialCases.filter { $0 != .tiktok })
+        portfolioProjectTitle = ""
+        portfolioCategory = .auto
+        smartHintMessage = nil
+        errorMessage = nil
+        ComposerDefaults.clearDraftSnapshot()
+        preparedPostStore.cleanupOrphanMedia()
+    }
+
+    private func saveDraftAndClose() {
+        let networks = Network.allCases.filter { selectedNetworks.contains($0) }
+        let savedCodebasePath = isPortfolioSelected && hasValidPortfolioFolder ? trimmedPortfolioCodebasePath : nil
+        let savedRepoURL = isPortfolioSelected ? resolvedPortfolioRepoURL : nil
+        let savedTitle = isPortfolioSelected ? portfolioProjectTitle : nil
+        let savedCategory = isPortfolioSelected ? portfolioCategory.rawValue : nil
+        if preparedPostStore.save(editingPostID: editingPost?.id,
+                                  caption: caption,
+                                  networks: networks,
+                                  mediaURLs: mediaURLs,
+                                  portfolioCodebasePath: savedCodebasePath,
+                                  portfolioRepoURL: savedRepoURL,
+                                  portfolioProjectTitle: savedTitle,
+                                  portfolioCategory: savedCategory,
+                                  status: editingPost?.resolvedStatus ?? .draft) {
+            if isCreatingNewPost {
+                ComposerDefaults.clearDraftSnapshot()
+            }
+            dismiss()
+        }
     }
 
     private func openAgent(_ provider: AuditProvider) {
@@ -2050,16 +3320,35 @@ private struct PostComposerView: View {
         let portfolioCodebaseURL = (isPortfolioSelected && hasValidPortfolioFolder)
             ? URL(fileURLWithPath: trimmedPortfolioCodebasePath, isDirectory: true)
             : nil
+        let savedTitle = isPortfolioSelected ? portfolioProjectTitle : nil
+        let savedCategory = isPortfolioSelected ? portfolioCategory.rawValue : nil
         guard let url = PostAgentLauncher.url(provider: provider,
                                               projectURL: projectURL,
                                               networks: networks,
                                               mediaURLs: mediaURLs,
                                               caption: caption,
                                               portfolioCodebaseURL: portfolioCodebaseURL,
-                                              portfolioRepoURL: isPortfolioSelected ? resolvedPortfolioRepoURL : nil),
+                                              portfolioRepoURL: isPortfolioSelected ? resolvedPortfolioRepoURL : nil,
+                                              portfolioProjectTitle: savedTitle,
+                                              portfolioCategory: savedCategory),
               NSWorkspace.shared.open(url) else {
             errorMessage = "Không mở được chat \(provider.rawValue). Hãy kiểm tra ứng dụng đã cài chưa."
             return
+        }
+
+        let savedCodebasePath = isPortfolioSelected && hasValidPortfolioFolder ? trimmedPortfolioCodebasePath : nil
+        let savedRepoURL = isPortfolioSelected ? resolvedPortfolioRepoURL : nil
+        preparedPostStore.save(editingPostID: editingPost?.id,
+                               caption: caption,
+                               networks: networks,
+                               mediaURLs: mediaURLs,
+                               portfolioCodebasePath: savedCodebasePath,
+                               portfolioRepoURL: savedRepoURL,
+                               portfolioProjectTitle: savedTitle,
+                               portfolioCategory: savedCategory,
+                               status: .sent)
+        if isCreatingNewPost {
+            ComposerDefaults.clearDraftSnapshot()
         }
         dismiss()
     }
