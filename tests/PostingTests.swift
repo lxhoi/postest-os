@@ -18,9 +18,8 @@ struct PostingTests {
         let batch = SmartUpload.collect([folder], existing: [], project: root)
         precondition(batch.urls.map(SmartUpload.name) == ["1.png", "2.png", "10.png", "film.mp4"], "\(batch)")
         precondition(batch.duplicates == 1 && batch.failed == 0)
-        precondition(SmartUpload.gaps(batch.urls) == "Thiếu số 3–9")
         precondition(SmartUpload.collect([folder], existing: batch.urls, project: root).duplicates == 5)
-        print("PASS  Folder import, natural order, gaps, hash deduplication")
+        print("PASS  Folder import, natural order, hash deduplication")
 
         let id = UUID()
         let legacy = """
@@ -55,6 +54,35 @@ struct PostingTests {
         store.delete(store.posts[0])
         precondition(fm.fileExists(atPath: batch.urls[0].path))
         print("PASS  Legacy migration, retries, caption isolation, media routing and persisted channel states")
+
+        let images = try ["88.png", "86.png", "49.png"].map { name in
+            let url = root.appendingPathComponent(name)
+            try Data(name.utf8).write(to: url)
+            return url
+        }
+        shouldOpen = true
+        let selected: [Network] = [.instagram, .threads]
+        precondition(store.save(caption: "Original", networks: [.facebook] + selected, mediaURLs: images,
+                                portfolioCodebasePath: nil, portfolioRepoURL: nil))
+        let social = store.posts[0]
+        precondition(store.open(social, using: .codex))
+        let sent = store.posts[0]
+        precondition(sent.nextChannels.isEmpty && !store.open(sent, using: .codex))
+        precondition(sent.launchChannels(["Instagram", "Threads"], allowReopen: true) == ["Instagram", "Threads"])
+        precondition(sent.launchChannels(["Instagram", "LinkedIn"], allowReopen: true) == ["LinkedIn"])
+        precondition(store.save(editingPostID: sent.id, caption: "Updated", networks: selected, mediaURLs: images,
+                                portfolioCodebasePath: nil, portfolioRepoURL: nil))
+        precondition(store.open(sent, using: .codex, allowReopen: true))
+        let reopened = URLComponents(url: opened.last!, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "prompt" }!.value!
+        precondition(reopened.contains("Updated") && reopened.contains("Instagram") && reopened.contains("Threads"))
+        precondition(!reopened.contains("Facebook"))
+        let positions = images.map { reopened.range(of: $0.path)!.lowerBound }
+        precondition(positions == positions.sorted())
+        store.setStatus(sent, to: .posted, channels: ["Instagram"])
+        precondition(store.posts[0].launchChannels(["Instagram", "Threads"], allowReopen: true) == ["Threads"])
+        store.setStatus(sent, to: .review, channels: ["Threads"])
+        precondition(!store.open(sent, using: .codex, allowReopen: true))
+        print("PASS  Explicit composer reopen, selected channels, arbitrary filenames in gallery order and protected statuses")
 
         let sample = root.appendingPathComponent("sample.png")
         let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8,

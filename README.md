@@ -14,7 +14,7 @@ The Behance composer includes a cover, title, up to 10 comma-separated tags, up 
 
 Drop files or a folder on a dashboard row or card to start a post for that channel. Drop on empty dashboard space or the Dock icon to open the general composer. If a draft exists, add files to it or move it to the queue and start fresh. Use **Soạn bài** (`⌘N`) for manual entry and `⌘⇧V` to paste media. The composer saves work locally by entry point and by edited post, including when dismissed from outside.
 
-- Each import sorts paths in natural order, skips hidden files and duplicate content, and flags gaps in numbered filenames. New batches append to the gallery.
+- Each import sorts paths in natural order and skips hidden files and duplicate content. Filenames can contain arbitrary numbers. New batches append to the gallery.
 - Click thumbnails to select multiple files, drag to reorder, double-click to preview or select and press Space. Use the toolbar to move or delete a selection, and undo the last deletion before importing more files. The star selects the Behance cover.
 - Review the image and video destinations above the form. TikTok, Reels and LinkedIn Video receive video. Other formats receive images. LinkedIn also supports a text-only post.
 
@@ -24,7 +24,7 @@ Expand **AI Auto-fill** and select **Tạo gợi ý**. This sends up to eight re
 
 ### Posting Queue
 
-Save with `⌘S` and open **Hàng đợi** with `⌘J`. Filter by **Nháp**, **Đang chuẩn bị**, **Chờ duyệt**, **Lỗi** or **Đã đăng**. A mixed post can appear under several filters. Use each channel's menu to change its status or open only that channel. The main action retries failed channels first, otherwise it opens draft channels. Mark a channel as a draft again to reopen it. Opening the agent starts preparation. Review and publication are tracked manually because external chats do not report completion. Weekly counts remain independent.
+Save with `⌘S` and open **Hàng đợi** with `⌘J`. Filter by **Nháp**, **Đang chuẩn bị**, **Chờ duyệt**, **Lỗi** or **Đã đăng**. A mixed post can appear under several filters. Use each channel's menu to change its status or open only that channel. The main action retries failed channels first, otherwise it opens draft channels. In **Sửa bài**, select **Mở lại Codex** to resume preparation when the selection includes **Đang chuẩn bị** channels and no failed or draft channels. Channels awaiting review or already published stay excluded until you mark them as drafts. Opening the agent starts preparation. Review and publication are tracked manually because external chats do not report completion. Weekly counts remain independent.
 
 - **1-click default AI agent**: Postest remembers your preferred agent (**Codex** or **Antigravity**) in the split launch buttons across the dashboard, composer, and drafts library—click once to open directly, or use the chevron to switch.
 - **Menu bar & quick dashboard controls**: Access Postest quickly from the macOS menu bar icon, use `+` / `−` steppers on each channel card/row to adjust weekly counts directly, and open the Portfolio website, GitHub repo, or local codebase folder from the dashboard header.

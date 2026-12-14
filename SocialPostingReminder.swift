@@ -416,15 +416,6 @@ private enum SmartUpload {
         return name
     }
 
-    static func gaps(_ urls: [URL]) -> String? {
-        let numbers = Set(urls.compactMap { Int((name($0) as NSString).deletingPathExtension) }).sorted()
-        let gaps = zip(numbers, numbers.dropFirst()).compactMap { a, b -> String? in
-            guard a >= 0, b > a + 1 else { return nil }
-            return b == a + 2 ? String(a + 1) : "\(a + 1)–\(b - 1)"
-        }
-        return gaps.isEmpty ? nil : "Thiếu số " + gaps.prefix(6).joined(separator: ", ") + (gaps.count > 6 ? "…" : "")
-    }
-
     private static func digest(_ url: URL) throws -> Data {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
@@ -589,10 +580,21 @@ private struct PreparedPost: Identifiable, Codable {
     var resolvedStatus: PostStatus {
         [.failed, .draft, .sent, .review, .posted].first(where: contains) ?? .draft
     }
-    var nextChannels: [String] {
-        let target: PostStatus = contains(.failed) ? .failed : .draft
-        return networks.filter { state($0) == target }
+    var nextChannels: [String] { launchChannels(networks) }
+
+    func launchChannels(_ selected: [String], allowReopen: Bool = false) -> [String] {
+        // A channel added in the editor starts as a draft, even on legacy posts.
+        func selectedState(_ channel: String) -> PostStatus {
+            networks.contains(channel) ? state(channel) : .draft
+        }
+        let priorities: [PostStatus] = allowReopen ? [.failed, .draft, .sent] : [.failed, .draft]
+        for status in priorities {
+            let targets = selected.filter { selectedState($0) == status }
+            if !targets.isEmpty { return targets }
+        }
+        return []
     }
+
     mutating func update(_ value: PostStatus, channels: [String]) {
         channelStatuses = Dictionary(uniqueKeysWithValues: networks.map { ($0, channels.contains($0) ? value : state($0)) })
         status = resolvedStatus
@@ -792,10 +794,12 @@ private final class PreparedPostStore: ObservableObject {
     func open(_ post: PreparedPost,
               using provider: AuditProvider,
               only: String? = nil,
+              allowReopen: Bool = false,
               fallbackPortfolioCodebasePath: String? = nil,
               fallbackPortfolioRepoURL: String? = nil) -> Bool {
         guard let post = posts.first(where: { $0.id == post.id }) else { return false }
-        let channels = only.map { name in post.networks.filter { $0 == name && [.draft, .failed].contains(post.state(name)) } } ?? post.nextChannels
+        let selected = only.map { name in post.networks.filter { $0 == name } } ?? post.networks
+        let channels = post.launchChannels(selected, allowReopen: allowReopen)
         let networks = channels.compactMap(Network.init(rawValue:))
         guard !networks.isEmpty else {
             errorMessage = "Không còn kênh nháp hoặc lỗi. Chọn trạng thái từng kênh để cập nhật."
@@ -3288,8 +3292,8 @@ private struct PostComposerView: View {
             if errorMessage == nil && preparedPostStore.errorMessage == nil {
                 if let issue = validationMessage {
                     Text(issue).font(.caption).foregroundStyle(palette.textSecondary)
-                } else if channels.count > 1 || focusedNetwork != channels.first {
-                    Text("Sẽ mở · " + launchTargets.map(\.rawValue).joined(separator: ", "))
+                } else if isReopening || channels.count > 1 || focusedNetwork != channels.first {
+                    Text((isReopening ? "Sẽ mở lại · " : "Sẽ mở · ") + launchTargets.map(\.rawValue).joined(separator: ", "))
                         .font(.caption).foregroundStyle(palette.textSecondary)
                 }
             }
@@ -3327,7 +3331,7 @@ private struct PostComposerView: View {
                 .disabled(!canSaveDraft)
 
                 AgentSplitButton(
-                    titleBuilder: { "Mở \($0.rawValue)" },
+                    titleBuilder: { (isReopening ? "Mở lại " : "Mở ") + $0.rawValue },
                     systemImage: "paperplane",
                     style: .primary,
                     palette: palette,
@@ -4265,21 +4269,20 @@ private struct PostComposerView: View {
         let post = PreparedPost(id: editingPost?.id ?? UUID(), caption: caption, networks: channels.map(\.rawValue), mediaPaths: mediaURLs.map(\.path),
                                 behanceOptions: behanceOptions, socialOptions: socialOptions, writing: writing, createdAt: Date())
         let targets = launchTargets
-        if targets.isEmpty { return "Các kênh này đã mở hoặc đã đăng. Cập nhật trạng thái trong hàng đợi để mở lại." }
+        if targets.isEmpty { return "Các kênh đã chọn đang chờ duyệt hoặc đã đăng. Đưa kênh về Nháp trong hàng đợi để mở lại." }
         if targets.contains(.portfolio) && !hasValidPortfolioFolder { return "Chọn thư mục Portfolio trước khi mở agent." }
         return post.validationIssue(for: targets, checkFiles: false)
     }
 
     private var launchTargets: [Network] {
-        var targets = channels.filter { network in
-            guard let editingPost, editingPost.networks.contains(network.rawValue) else { return true }
-            return [.draft, .failed].contains(editingPost.state(network.rawValue))
-        }
-        if let editingPost {
-            let retry = targets.filter { editingPost.networks.contains($0.rawValue) && editingPost.state($0.rawValue) == .failed }
-            if !retry.isEmpty { targets = retry }
-        }
-        return targets
+        guard let editingPost else { return channels }
+        return editingPost.launchChannels(channels.map(\.rawValue), allowReopen: true)
+            .compactMap(Network.init(rawValue:))
+    }
+
+    private var isReopening: Bool {
+        guard let editingPost, let first = launchTargets.first else { return false }
+        return editingPost.networks.contains(first.rawValue) && editingPost.state(first.rawValue) == .sent
     }
 
     private var canSaveDraft: Bool { !channels.isEmpty && hasUnsavedDraftContent && importTask == nil && autoFillTask == nil }
@@ -4435,7 +4438,6 @@ private struct PostComposerView: View {
             .buttonStyle(.plain)
             .disabled(importTask != nil)
             if let smartHintMessage { Text(smartHintMessage).font(.caption).foregroundStyle(palette.textSecondary) }
-            if let gap = SmartUpload.gaps(mediaURLs) { Label(gap, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
             if undoMedia != nil {
                 Button("Hoàn tác xóa file") {
                     if let undoMedia {
@@ -4612,7 +4614,7 @@ private struct PostComposerView: View {
         ComposerDefaults.clearDraftSnapshot(id.uuidString)
         savedID = id
         if let provider, let post = preparedPostStore.posts.first(where: { $0.id == id }),
-           !preparedPostStore.open(post, using: provider) { return }
+           !preparedPostStore.open(post, using: provider, allowReopen: isReopening) { return }
         finished = true
         dismiss()
     }
