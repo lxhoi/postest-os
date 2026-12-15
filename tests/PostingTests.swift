@@ -117,5 +117,27 @@ struct PostingTests {
         let result = try await AutoFillResult.generate(draft: draft, executable: stub.path)
         precondition(result.captions["Behance"] == "Sample" && result.cover == 1)
         print("PASS  Scoped autosave, mock Codex process, image sampling, schema and response")
+
+        precondition(AuditProvider.allCases == [.antigravity, .claude, .codex])
+        let antigravityURL = URLComponents(url: AuditProvider.antigravity.launchURL(prompt: "hello", workspacePath: root.path)!, resolvingAgainstBaseURL: false)!
+        precondition(antigravityURL.scheme == "antigravity" && antigravityURL.host == "open")
+        precondition(antigravityURL.queryItems?.first(where: { $0.name == "prompt" })?.value == "hello")
+        let claudeURL = URLComponents(url: AuditProvider.claude.launchURL(prompt: "hello", workspacePath: root.path)!, resolvingAgainstBaseURL: false)!
+        precondition(claudeURL.scheme == "claude" && claudeURL.host == "code" && claudeURL.path == "/new")
+        precondition(claudeURL.queryItems?.first(where: { $0.name == "folder" })?.value == root.path)
+        precondition(claudeURL.queryItems?.first(where: { $0.name == "prompt" })?.value == "hello")
+        let codexURL = URLComponents(url: AuditProvider.codex.launchURL(prompt: "hello", workspacePath: root.path)!, resolvingAgainstBaseURL: false)!
+        precondition(codexURL.scheme == "codex" && codexURL.host == "new")
+        precondition(codexURL.queryItems?.first(where: { $0.name == "path" })?.value == root.path)
+        precondition(store.save(caption: "Claude post", networks: [.instagram], mediaURLs: images,
+                                portfolioCodebasePath: nil, portfolioRepoURL: nil))
+        let claudePost = store.posts[0]
+        precondition(store.open(claudePost, using: .claude))
+        let openedClaude = URLComponents(url: opened.last!, resolvingAgainstBaseURL: false)!
+        let claudePrompt = openedClaude.queryItems!.first { $0.name == "prompt" }!.value!
+        precondition(openedClaude.scheme == "claude" && openedClaude.host == "code" && openedClaude.path == "/new")
+        precondition(openedClaude.queryItems?.first(where: { $0.name == "folder" })?.value == root.path)
+        precondition(claudePrompt.contains("Claude post") && claudePrompt.contains("Dùng Chrome/Browser đã kết nối với Claude"))
+        print("PASS  Agent URL generation for Antigravity, Claude, and Codex")
     }
 }

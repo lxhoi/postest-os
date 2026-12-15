@@ -132,10 +132,42 @@ private enum StudioMotion {
 }
 
 private enum AuditProvider: String, CaseIterable, Identifiable {
-    case codex = "Codex"
     case antigravity = "Antigravity"
+    case claude = "Claude"
+    case codex = "Codex"
 
     var id: String { rawValue }
+
+    /// Builds the deep-link URL to start a new agent session for the given prompt and optional workspace folder.
+    func launchURL(prompt: String, workspacePath: String? = nil) -> URL? {
+        var components = URLComponents()
+        switch self {
+        case .antigravity:
+            components.scheme = "antigravity"
+            components.host = "open"
+            components.queryItems = [URLQueryItem(name: "prompt", value: prompt)]
+        case .claude:
+            components.scheme = "claude"
+            components.host = "code"
+            components.path = "/new"
+            var items: [URLQueryItem] = []
+            if let workspacePath, !workspacePath.isEmpty {
+                items.append(URLQueryItem(name: "folder", value: workspacePath))
+            }
+            items.append(URLQueryItem(name: "prompt", value: prompt))
+            components.queryItems = items
+        case .codex:
+            components.scheme = "codex"
+            components.host = "new"
+            var items: [URLQueryItem] = []
+            if let workspacePath, !workspacePath.isEmpty {
+                items.append(URLQueryItem(name: "path", value: workspacePath))
+            }
+            items.append(URLQueryItem(name: "prompt", value: prompt))
+            components.queryItems = items
+        }
+        return components.url
+    }
 }
 
 private enum PostStatus: String, CaseIterable, Codable, Identifiable {
@@ -1052,22 +1084,8 @@ private enum PostAgentLauncher {
         \(instructions.joined(separator: "\n\n"))
         """
 
-        let codexWorkspacePath = (portfolioOnly ? portfolioCodebaseURL?.path : nil) ?? projectURL.path
-        var components = URLComponents()
-        switch provider {
-        case .codex:
-            components.scheme = "codex"
-            components.host = "new"
-            components.queryItems = [
-                URLQueryItem(name: "path", value: codexWorkspacePath),
-                URLQueryItem(name: "prompt", value: prompt)
-            ]
-        case .antigravity:
-            components.scheme = "antigravity"
-            components.host = "open"
-            components.queryItems = [URLQueryItem(name: "prompt", value: prompt)]
-        }
-        return components.url
+        let workspacePath = (portfolioOnly ? portfolioCodebaseURL?.path : nil) ?? projectURL.path
+        return provider.launchURL(prompt: prompt, workspacePath: workspacePath)
     }
 }
 
@@ -1148,21 +1166,8 @@ private final class ReminderModel: ObservableObject {
         let previousCheck = state.checkedAt
         let weekKey = ReminderState.currentWeekKey
         let prompt = Self.weeklyAuditPrompt(weekKey: weekKey, projectPath: projectURL.path)
-        var components = URLComponents()
-        switch provider {
-        case .codex:
-            components.scheme = "codex"
-            components.host = "new"
-            components.queryItems = [
-                URLQueryItem(name: "path", value: projectURL.path),
-                URLQueryItem(name: "prompt", value: prompt)
-            ]
-        case .antigravity:
-            components.scheme = "antigravity"
-            components.host = "open"
-            components.queryItems = [URLQueryItem(name: "prompt", value: prompt)]
-        }
-        guard let url = components.url, NSWorkspace.shared.open(url) else {
+        guard let url = provider.launchURL(prompt: prompt, workspacePath: projectURL.path),
+              NSWorkspace.shared.open(url) else {
             syncDescription = "Không mở được \(provider.rawValue) · kiểm tra ứng dụng đã cài chưa"
             return
         }
@@ -1304,7 +1309,7 @@ struct SocialPostingReminderApp: App {
                 .frame(minWidth: 720, minHeight: 660)
                 .onAppear { NSApplication.shared.activate(ignoringOtherApps: true) }
         }
-        .defaultSize(width: 760, height: 700)
+        .defaultSize(width: 760, height: 740)
         .windowResizability(.contentSize)
 
         MenuBarExtra("Postest", systemImage: "paperplane.circle") {
@@ -1318,6 +1323,8 @@ private struct MenuBarMenuView: View {
     @ObservedObject var model: ReminderModel
     @ObservedObject var preparedPostStore: PreparedPostStore
     @Environment(\.openWindow) private var openWindow
+
+    @AppStorage("preferredAgent") private var preferredAgent: AuditProvider = .codex
 
     private var totalTarget: Int {
         Network.allCases.reduce(0) { $0 + model.state.target(for: $1) }
@@ -1344,6 +1351,20 @@ private struct MenuBarMenuView: View {
 
         Button("Mở cửa sổ Postest") {
             openMainAndActivate()
+        }
+
+        Menu("App phiên này: \(preferredAgent.rawValue)") {
+            ForEach(AuditProvider.allCases) { provider in
+                Button {
+                    preferredAgent = provider
+                } label: {
+                    if provider == preferredAgent {
+                        Label(provider.rawValue, systemImage: "checkmark")
+                    } else {
+                        Text(provider.rawValue)
+                    }
+                }
+            }
         }
 
         Divider()
@@ -1484,8 +1505,9 @@ private struct ContentView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 16) {
             headerBar
+            sessionAgentBar
             weeklySummaryCard
             channelsSection
         }
@@ -1586,7 +1608,7 @@ private struct ContentView: View {
                 selectedAuditProvider = provider
                 showAuditConfirmation = true
             }
-            .help("Bấm để rà soát ngay với agent mặc định, hoặc bấm mũi tên để đổi giữa Codex và Antigravity")
+            .help("Bấm để rà soát ngay với app đang chọn, hoặc bấm mũi tên để đổi giữa Antigravity, Claude và Codex")
 
             Button { showPreparedPosts = true } label: {
                 StudioButtonLabel(
@@ -1632,6 +1654,64 @@ private struct ContentView: View {
             .help("Soạn bài mới (⌘N) · Thả file lên từng kênh để soạn nhanh")
         }
         .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var sessionAgentBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "cpu")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.accent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("App cho phiên làm việc")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+                    Text("Áp dụng \(preferredAgent.rawValue) cho Rà soát, Soạn bài và Hàng đợi")
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(palette.textMuted)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 12)
+
+            HStack(spacing: 2) {
+                ForEach(AuditProvider.allCases) { provider in
+                    let isSelected = preferredAgent == provider
+                    Button {
+                        withAnimation(StudioMotion.interaction) {
+                            preferredAgent = provider
+                        }
+                    } label: {
+                        Text(provider.rawValue)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(isSelected ? palette.card : palette.textSecondary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 26)
+                            .background(
+                                isSelected ? palette.textPrimary : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Chọn \(provider.rawValue) cho phiên làm việc hiện tại")
+                }
+            }
+            .padding(2)
+            .background(palette.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: 1)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: 1)
+        }
     }
 
     private var weeklySummaryCard: some View {

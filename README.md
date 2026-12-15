@@ -4,7 +4,7 @@ A macOS dashboard for composing posts and tracking weekly activity on your Faceb
 
 The app icon is rasterized from `app icon.svg` during the build.
 
-## Draft a post with Codex or Antigravity
+## Draft a post with Antigravity, Claude, or Codex
 
 Click a platform row or card to compose for that channel. Hover over the ↗ button to see the profile destination and click it to open the profile. The + and − buttons adjust weekly counts independently.
 
@@ -26,7 +26,7 @@ Expand **AI Auto-fill** and select **Tạo gợi ý**. This sends up to eight re
 
 Save with `⌘S` and open **Hàng đợi** with `⌘J`. Filter by **Nháp**, **Đang chuẩn bị**, **Chờ duyệt**, **Lỗi** or **Đã đăng**. A mixed post can appear under several filters. Use each channel's menu to change its status or open only that channel. The main action retries failed channels first, otherwise it opens draft channels. In **Sửa bài**, select **Mở lại Codex** to resume preparation when the selection includes **Đang chuẩn bị** channels and no failed or draft channels. Channels awaiting review or already published stay excluded until you mark them as drafts. Opening the agent starts preparation. Review and publication are tracked manually because external chats do not report completion. Weekly counts remain independent.
 
-- **1-click default AI agent**: Postest remembers your preferred agent (**Codex** or **Antigravity**) in the split launch buttons across the dashboard, composer, and drafts library—click once to open directly, or use the chevron to switch.
+- **Home session app switcher & 1-click AI agent**: Choose **Antigravity**, **Claude**, or **Codex** directly on the home screen for your current working session—all audit, composer, and queue actions follow your selection, and split launch buttons let you switch anytime.
 - **Menu bar & quick dashboard controls**: Access Postest quickly from the macOS menu bar icon, use `+` / `−` steppers on each channel card/row to adjust weekly counts directly, and open the Portfolio website, GitHub repo, or local codebase folder from the dashboard header.
 
 The selected agent receives a prefilled request, prepares social posts in Chrome (stopping for your confirmation before publishing), and for Portfolio adds the new project in the selected website codebase and automatically commits and pushes all changes to `https://github.com/lxhoi/hoiest`. Chrome/Browser access and signed-in social accounts must already be available to the selected agent.
@@ -37,7 +37,7 @@ The selected agent receives a prefilled request, prepares social posts in Chrome
 - Instagram: 3 posts/week
 - Threads: 7 posts/week
 
-The overview shows each platform tile with its weekly count against the goal set with **Mục tiêu**; select the arrow on a tile to open its profile. Select **Cập nhật tiến trình**, choose Codex or Antigravity, then confirm to open a read-only audit prompt for the current week. The audit starts only after you press **Gửi** in the selected agent. Postest reloads verified counts from `progress.json` automatically. The request excludes stories, comments, likes, and shares, and asks the agent not to guess dates it cannot verify. Facebook opens the profile for the signed-in account; Instagram, Threads, and TikTok open `hoiest.design`; Behance opens `hoiest`; Portfolio opens `https://hoiest.vercel.app` (backed by `https://github.com/lxhoi/hoiest`). Draft media remains in the local `Posting Drafts` folder.
+The overview shows each platform tile with its weekly count against the goal set with **Mục tiêu**; select the arrow on a tile to open its profile. Pick your session app (**Antigravity**, **Claude**, or **Codex**) on the home screen, then select **Rà soát** and confirm to open a read-only audit prompt for the current week. The audit starts only after you press **Gửi** in the selected agent. Postest reloads verified counts from `progress.json` automatically. The request excludes stories, comments, likes, and shares, and asks the agent not to guess dates it cannot verify. Facebook opens the profile for the signed-in account; Instagram, Threads, and TikTok open `hoiest.design`; Behance opens `hoiest`; Portfolio opens `https://hoiest.vercel.app` (backed by `https://github.com/lxhoi/hoiest`). Draft media remains in the local `Posting Drafts` folder.
 
 ## Install
 
