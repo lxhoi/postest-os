@@ -20,7 +20,7 @@ Drop files or a folder on a dashboard row or card to start a post for that chann
 
 ### AI Auto-fill
 
-Expand **AI Auto-fill** and select **Tạo gợi ý**. This sends up to eight resized image or video samples, the shared caption, title, brief and optional reference URL to the local signed-in Codex CLI for processing. The URL is context only. Select the language and tone, review the copy, then regenerate or apply it. Individual channel text overrides the common caption. Leave an override empty to use the common text. The posting prompt excludes private AI notes and the reference field.
+Expand **AI Auto-fill** and select **Tạo gợi ý**. This sends up to eight resized image or video samples, the shared caption, title, brief and optional reference URL to the session app picked on the home screen, through its local signed-in CLI (`agy` for Antigravity, `claude` for Claude, `codex` for Codex). The URL is context only. Select the language and tone, review the copy, then regenerate or apply it. Individual channel text overrides the common caption. Leave an override empty to use the common text. The posting prompt excludes private AI notes and the reference field.
 
 ### Posting Queue
 
