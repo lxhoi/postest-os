@@ -1596,8 +1596,8 @@ private struct ContentView: View {
     private func headerActions(compact: Bool) -> some View {
         HStack(spacing: 8) {
             AgentSplitButton(
-                titleBuilder: { provider in
-                    model.isAuditing ? "Đang rà soát" : "Rà soát (\(provider.rawValue))"
+                titleBuilder: { _ in
+                    model.isAuditing ? "Đang rà soát" : "Rà soát"
                 },
                 systemImage: model.isAuditing ? "hourglass" : "arrow.triangle.2.circlepath",
                 style: .secondary,
@@ -1657,61 +1657,36 @@ private struct ContentView: View {
     }
 
     private var sessionAgentBar: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "cpu")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(palette.accent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("App cho phiên làm việc")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
-                    Text("Áp dụng \(preferredAgent.rawValue) cho Rà soát, Soạn bài và Hàng đợi")
-                        .font(.system(size: 11, weight: .regular))
-                        .foregroundStyle(palette.textMuted)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 12)
-
-            HStack(spacing: 2) {
-                ForEach(AuditProvider.allCases) { provider in
-                    let isSelected = preferredAgent == provider
-                    Button {
-                        withAnimation(StudioMotion.interaction) {
-                            preferredAgent = provider
-                        }
-                    } label: {
-                        Text(provider.rawValue)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(isSelected ? palette.card : palette.textSecondary)
-                            .padding(.horizontal, 12)
-                            .frame(height: 26)
-                            .background(
-                                isSelected ? palette.textPrimary : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            )
-                            .contentShape(Rectangle())
+        HStack(spacing: 2) {
+            ForEach(AuditProvider.allCases) { provider in
+                let isSelected = preferredAgent == provider
+                Button {
+                    withAnimation(StudioMotion.interaction) {
+                        preferredAgent = provider
                     }
-                    .buttonStyle(.plain)
-                    .help("Chọn \(provider.rawValue) cho phiên làm việc hiện tại")
+                } label: {
+                    Text(provider.rawValue)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(isSelected ? palette.card : palette.textSecondary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(
+                            isSelected ? palette.textPrimary : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
+                        .contentShape(Rectangle())
                 }
-            }
-            .padding(2)
-            .background(palette.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(palette.hairline, lineWidth: 1)
+                .buttonStyle(.plain)
+                .help("Dùng \(provider.rawValue) cho Rà soát, Soạn bài và Hàng đợi")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(2)
+        .background(palette.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(palette.hairline, lineWidth: 1)
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private var weeklySummaryCard: some View {
